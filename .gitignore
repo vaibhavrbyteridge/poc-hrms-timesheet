@@ -1,0 +1,37 @@
+# Environment files (secrets)
+.env
+*.env.local
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+
+# Database files
+data/*.db
+*.db
+
+# Node.js
+node_modules/
+.next/
+out/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Kiro specs (internal)
+.kiro/
+
+# Build artifacts
+dist/
+build/
+*.tsbuildinfo

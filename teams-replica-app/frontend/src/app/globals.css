@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-teams-bg text-teams-text;
+  }
+}
+
+@layer components {
+  .teams-btn {
+    @apply px-4 py-2 rounded font-medium transition-colors duration-150;
+  }
+  .teams-btn-primary {
+    @apply teams-btn bg-teams-purple text-white hover:bg-teams-purple-dark;
+  }
+  .teams-btn-secondary {
+    @apply teams-btn bg-transparent text-teams-text hover:bg-teams-hover border border-teams-border;
+  }
+  .teams-input {
+    @apply w-full px-3 py-2 border border-teams-border rounded focus:outline-none focus:border-teams-purple focus:ring-1 focus:ring-teams-purple;
+  }
+  .teams-card {
+    @apply bg-white rounded-lg shadow-sm border border-teams-border p-4;
+  }
+}
+
+/* Scrollbar styles */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #c4c4c4;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a0a0a0;
+}

@@ -1,0 +1,47 @@
+import type { Config } from "tailwindcss";
+
+const config: Config = {
+  content: [
+    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+  ],
+  theme: {
+    // Override default screens to ensure proper responsive breakpoints
+    // Single-column below 768px, multi-column at/above 768px (Req 17.6)
+    screens: {
+      sm: "480px",  // Small mobile adjustments
+      md: "768px",  // Breakpoint: single → multi-column
+      lg: "1024px", // Larger desktop
+      xl: "1280px", // Wide desktop
+      "2xl": "1536px", // Extra wide
+    },
+    extend: {
+      colors: {
+        primary: {
+          50: "#eff6ff",
+          100: "#dbeafe",
+          200: "#bfdbfe",
+          300: "#93c5fd",
+          400: "#60a5fa",
+          500: "#3b82f6",
+          600: "#2563eb",
+          700: "#1d4ed8",   // 4.96:1 on white - WCAG AA compliant for normal text
+          800: "#1e40af",
+          900: "#1e3a8a",
+        },
+      },
+      // Ensure max-width supports up to 2560px viewport
+      maxWidth: {
+        "screen-2560": "2560px",
+      },
+      // Minimum width supports 320px viewport
+      minWidth: {
+        "320": "320px",
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;

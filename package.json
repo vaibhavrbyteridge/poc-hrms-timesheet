@@ -1,0 +1,41 @@
+{
+  "name": "timesheet-ai-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI Timesheet Compliance Assistant - HRMS Portal + Teams Emulator",
+  "scripts": {
+    "start:teams-backend": "cd teams-replica-app && python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000",
+    "start:teams-bot": "cd teams-replica-app && python -m uvicorn bot.main:app --host 0.0.0.0 --port 8003",
+    "start:teams-entra": "cd teams-replica-app && python -m uvicorn mock_entra.main:app --host 0.0.0.0 --port 8002",
+    "start:teams-graph": "cd teams-replica-app && python -m uvicorn mock_graph.main:app --host 0.0.0.0 --port 8001",
+    "start:teams-frontend": "cd teams-replica-app/frontend && npm run dev",
+    "start:hrms-backend": "cd hrms-portal-project/backend && python -m uvicorn app.main:app --host 0.0.0.0 --port 8080",
+    "start:hrms-frontend": "cd hrms-portal-project/frontend && npm run dev -- -p 4000",
+
+    "stop:teams-backend": "for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :8000 ^| findstr LISTENING') do @taskkill /F /PID %a 2>nul",
+    "stop:teams-bot": "for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :8003 ^| findstr LISTENING') do @taskkill /F /PID %a 2>nul",
+    "stop:teams-entra": "for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :8002 ^| findstr LISTENING') do @taskkill /F /PID %a 2>nul",
+    "stop:teams-graph": "for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :8001 ^| findstr LISTENING') do @taskkill /F /PID %a 2>nul",
+    "stop:teams-frontend": "for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :3000 ^| findstr LISTENING') do @taskkill /F /PID %a 2>nul",
+    "stop:teams": "npm run stop:teams-frontend && npm run stop:teams-bot && npm run stop:teams-graph && npm run stop:teams-entra && npm run stop:teams-backend",
+    "stop:hrms-backend": "for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :8080 ^| findstr LISTENING') do @taskkill /F /PID %a 2>nul",
+    "stop:hrms-frontend": "for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :4000 ^| findstr LISTENING') do @taskkill /F /PID %a 2>nul",
+    "stop:hrms": "npm run stop:hrms-frontend && npm run stop:hrms-backend",
+    "stop": "npm run stop:hrms && npm run stop:teams",
+
+    "restart:teams": "npm run stop:teams && npm run start:teams",
+    "restart:hrms": "npm run stop:hrms && npm run start:hrms",
+    "restart": "npm run stop && npm run start",
+
+    "install:teams-frontend": "cd teams-replica-app/frontend && npm install",
+    "install:hrms-frontend": "cd hrms-portal-project/frontend && npm install",
+    "install:backend-deps": "pip install -r teams-replica-app/requirements.txt && pip install -r hrms-portal-project/backend/requirements.txt",
+    "install": "npm run install:teams-frontend && npm run install:hrms-frontend && npm run install:backend-deps",
+
+    "test:hrms-backend": "cd hrms-portal-project/backend && python -m pytest",
+    "test:teams": "cd teams-replica-app && python -m pytest",
+    "test": "npm run test:hrms-backend && npm run test:teams",
+
+    "status": "echo === Port Status === && netstat -ano | findstr \"LISTENING\" | findstr \"8000 8001 8002 8003 8080 3000 4000\""
+  }
+}
