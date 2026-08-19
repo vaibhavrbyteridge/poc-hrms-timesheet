@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import {
   Home, MessageSquare, Calendar, Bell, Video,
-  Users, Settings, MoreHorizontal
+  Users, Settings, MoreHorizontal, ClipboardList
 } from 'lucide-react'
 
 const navItems = [
@@ -58,6 +58,23 @@ export default function Sidebar() {
 
       {/* Spacer */}
       <div className="flex-1" />
+
+      {/* Admin - Activity Manager */}
+      <Link
+        href="/admin"
+        className={`w-12 h-12 rounded-lg flex flex-col items-center justify-center transition-colors group relative ${
+          pathname?.startsWith('/admin')
+            ? 'bg-white/20 text-white'
+            : 'text-white/70 hover:bg-white/10 hover:text-white'
+        }`}
+        title="Activity Manager"
+      >
+        <ClipboardList className="w-5 h-5" />
+        <span className="text-[9px] mt-0.5">Admin</span>
+        {pathname?.startsWith('/admin') && (
+          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-white rounded-r" />
+        )}
+      </Link>
 
       {/* Bottom items */}
       <Link

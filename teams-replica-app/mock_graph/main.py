@@ -1,12 +1,13 @@
 """
 Mock Microsoft Graph API Service.
 Simulates Graph API endpoints for user profiles, calendar, chats, and messaging.
+Includes admin endpoints for managing calendar events for testing.
 """
 import os
 import sys
 import uuid
-from datetime import datetime, timedelta
-from typing import Optional
+from datetime import datetime, timedelta, date
+from typing import Optional, List
 from fastapi import FastAPI, HTTPException, Header, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -16,6 +17,45 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from database.connection import get_db, init_db, SessionLocal
 from database.models import User, Channel, Message, CalendarEvent, Meeting
+
+
+# --- Admin Schemas ---
+
+class AdminEventCreate(BaseModel):
+    """Schema for creating a calendar event via admin API."""
+    title: str
+    description: Optional[str] = None
+    start_time: datetime
+    end_time: datetime
+    location: Optional[str] = None
+    is_online_meeting: bool = True
+    attendees: List[str] = []
+    user_id: str = "user-001"
+
+
+class AdminEventUpdate(BaseModel):
+    """Schema for updating a calendar event via admin API."""
+    title: Optional[str] = None
+    description: Optional[str] = None
+    start_time: Optional[datetime] = None
+    end_time: Optional[datetime] = None
+    location: Optional[str] = None
+    is_online_meeting: Optional[bool] = None
+    attendees: Optional[List[str]] = None
+
+
+class CloneTemplateRequest(BaseModel):
+    """Schema for cloning template events to a target date."""
+    target_date: str  # ISO format date string (YYYY-MM-DD)
+
+
+# Predefined template events (hardcoded for simplicity)
+TEMPLATE_EVENTS = [
+    {"title": "Daily Standup", "description": "Daily sync with the engineering team", "start_hour": 9, "start_min": 30, "duration_min": 15, "is_online": True},
+    {"title": "Code Review - SCRUM-112", "description": "Review PR for task 2 on hrms", "start_hour": 11, "start_min": 0, "duration_min": 45, "is_online": True},
+    {"title": "Sprint Planning - Sprint 15", "description": "Plan Sprint 15 stories", "start_hour": 14, "start_min": 0, "duration_min": 90, "is_online": True},
+    {"title": "1:1 with Team Lead", "description": "Weekly catchup with team lead", "start_hour": 16, "start_min": 0, "duration_min": 30, "is_online": True},
+]
 
 app = FastAPI(
     title="Mock Microsoft Graph API",
@@ -371,6 +411,267 @@ async def create_event(
             "end": {"dateTime": event.end_time.isoformat(), "timeZone": "UTC"},
             "isOnlineMeeting": event.is_online_meeting,
             "createdDateTime": event.created_at.isoformat() if event.created_at else None,
+        }
+    finally:
+        db.close()
+
+
+# =============================================================================
+# ADMIN ENDPOINTS - For managing calendar events via UI
+# =============================================================================
+
+
+@app.get("/admin/events")
+async def admin_list_events(
+    date_filter: Optional[str] = Query(default=None, alias="date"),
+    user_id: str = Query(default="user-001"),
+):
+    """GET /admin/events - List all calendar events with optional date filter.
+    
+    Args:
+        date_filter: Optional ISO date string (YYYY-MM-DD) to filter events.
+        user_id: User ID to filter events (default: user-001).
+    """
+    db = SessionLocal()
+    try:
+        query = db.query(CalendarEvent).filter(CalendarEvent.user_id == user_id)
+        
+        if date_filter:
+            try:
+                target_date = datetime.strptime(date_filter, "%Y-%m-%d").date()
+                day_start = datetime.combine(target_date, datetime.min.time())
+                day_end = datetime.combine(target_date + timedelta(days=1), datetime.min.time())
+                query = query.filter(
+                    CalendarEvent.start_time >= day_start,
+                    CalendarEvent.start_time < day_end
+                )
+            except ValueError:
+                pass
+        
+        events = query.order_by(CalendarEvent.start_time.asc()).all()
+        
+        return {
+            "events": [
+                {
+                    "id": e.id,
+                    "title": e.title,
+                    "description": e.description or "",
+                    "location": e.location or "",
+                    "start_time": e.start_time.isoformat(),
+                    "end_time": e.end_time.isoformat(),
+                    "is_online_meeting": e.is_online_meeting,
+                    "is_all_day": e.is_all_day,
+                    "attendees": e.attendees or [],
+                    "status": e.status,
+                    "user_id": e.user_id,
+                }
+                for e in events
+            ],
+            "count": len(events),
+            "date_filter": date_filter,
+        }
+    finally:
+        db.close()
+
+
+@app.get("/admin/events/{event_id}")
+async def admin_get_event(event_id: str):
+    """GET /admin/events/{id} - Get a single event by ID."""
+    db = SessionLocal()
+    try:
+        event = db.query(CalendarEvent).filter(CalendarEvent.id == event_id).first()
+        if not event:
+            raise HTTPException(status_code=404, detail="Event not found")
+        
+        return {
+            "id": event.id,
+            "title": event.title,
+            "description": event.description or "",
+            "location": event.location or "",
+            "start_time": event.start_time.isoformat(),
+            "end_time": event.end_time.isoformat(),
+            "is_online_meeting": event.is_online_meeting,
+            "is_all_day": event.is_all_day,
+            "attendees": event.attendees or [],
+            "status": event.status,
+            "user_id": event.user_id,
+        }
+    finally:
+        db.close()
+
+
+@app.post("/admin/events")
+async def admin_create_event(request: AdminEventCreate):
+    """POST /admin/events - Create a new calendar event."""
+    db = SessionLocal()
+    try:
+        event = CalendarEvent(
+            id=str(uuid.uuid4()),
+            user_id=request.user_id,
+            title=request.title,
+            description=request.description,
+            location=request.location,
+            start_time=request.start_time,
+            end_time=request.end_time,
+            is_online_meeting=request.is_online_meeting,
+            attendees=request.attendees,
+            status="confirmed",
+        )
+        db.add(event)
+        db.commit()
+        db.refresh(event)
+        
+        return {
+            "id": event.id,
+            "title": event.title,
+            "description": event.description or "",
+            "location": event.location or "",
+            "start_time": event.start_time.isoformat(),
+            "end_time": event.end_time.isoformat(),
+            "is_online_meeting": event.is_online_meeting,
+            "attendees": event.attendees or [],
+            "status": event.status,
+            "user_id": event.user_id,
+            "message": "Event created successfully",
+        }
+    finally:
+        db.close()
+
+
+@app.put("/admin/events/{event_id}")
+async def admin_update_event(event_id: str, request: AdminEventUpdate):
+    """PUT /admin/events/{id} - Update an existing calendar event."""
+    db = SessionLocal()
+    try:
+        event = db.query(CalendarEvent).filter(CalendarEvent.id == event_id).first()
+        if not event:
+            raise HTTPException(status_code=404, detail="Event not found")
+        
+        # Update only provided fields
+        if request.title is not None:
+            event.title = request.title
+        if request.description is not None:
+            event.description = request.description
+        if request.location is not None:
+            event.location = request.location
+        if request.start_time is not None:
+            event.start_time = request.start_time
+        if request.end_time is not None:
+            event.end_time = request.end_time
+        if request.is_online_meeting is not None:
+            event.is_online_meeting = request.is_online_meeting
+        if request.attendees is not None:
+            event.attendees = request.attendees
+        
+        db.commit()
+        db.refresh(event)
+        
+        return {
+            "id": event.id,
+            "title": event.title,
+            "description": event.description or "",
+            "location": event.location or "",
+            "start_time": event.start_time.isoformat(),
+            "end_time": event.end_time.isoformat(),
+            "is_online_meeting": event.is_online_meeting,
+            "attendees": event.attendees or [],
+            "status": event.status,
+            "user_id": event.user_id,
+            "message": "Event updated successfully",
+        }
+    finally:
+        db.close()
+
+
+@app.delete("/admin/events/{event_id}")
+async def admin_delete_event(event_id: str):
+    """DELETE /admin/events/{id} - Delete a calendar event."""
+    db = SessionLocal()
+    try:
+        event = db.query(CalendarEvent).filter(CalendarEvent.id == event_id).first()
+        if not event:
+            raise HTTPException(status_code=404, detail="Event not found")
+        
+        event_title = event.title
+        db.delete(event)
+        db.commit()
+        
+        return {
+            "message": f"Event '{event_title}' deleted successfully",
+            "deleted_id": event_id,
+        }
+    finally:
+        db.close()
+
+
+@app.get("/admin/templates")
+async def admin_get_templates():
+    """GET /admin/templates - Get predefined event templates."""
+    return {
+        "templates": TEMPLATE_EVENTS,
+        "count": len(TEMPLATE_EVENTS),
+    }
+
+
+@app.post("/admin/events/clone-templates")
+async def admin_clone_templates(request: CloneTemplateRequest):
+    """POST /admin/events/clone-templates - Clone template events to a target date.
+    
+    Creates all predefined template events for the specified date.
+    Useful for quickly setting up test data for a new day.
+    """
+    db = SessionLocal()
+    try:
+        target_date = datetime.strptime(request.target_date, "%Y-%m-%d").date()
+        user_id = "user-001"
+        
+        # Delete existing events for that date first (optional - clean slate)
+        day_start = datetime.combine(target_date, datetime.min.time())
+        day_end = datetime.combine(target_date + timedelta(days=1), datetime.min.time())
+        
+        existing = db.query(CalendarEvent).filter(
+            CalendarEvent.user_id == user_id,
+            CalendarEvent.start_time >= day_start,
+            CalendarEvent.start_time < day_end
+        ).all()
+        
+        for e in existing:
+            db.delete(e)
+        
+        # Create new events from templates
+        created_events = []
+        for template in TEMPLATE_EVENTS:
+            start_time = datetime.combine(
+                target_date,
+                datetime.min.time().replace(hour=template["start_hour"], minute=template["start_min"])
+            )
+            end_time = start_time + timedelta(minutes=template["duration_min"])
+            
+            event = CalendarEvent(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                title=template["title"],
+                description=template["description"],
+                start_time=start_time,
+                end_time=end_time,
+                is_online_meeting=template["is_online"],
+                attendees=["user-001", "user-002"],
+                status="confirmed",
+            )
+            db.add(event)
+            created_events.append({
+                "title": event.title,
+                "start_time": event.start_time.isoformat(),
+                "end_time": event.end_time.isoformat(),
+            })
+        
+        db.commit()
+        
+        return {
+            "message": f"Created {len(created_events)} events for {request.target_date}",
+            "target_date": request.target_date,
+            "events_created": created_events,
+            "events_deleted": len(existing),
         }
     finally:
         db.close()

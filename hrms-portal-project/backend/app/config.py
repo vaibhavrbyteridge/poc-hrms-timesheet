@@ -69,8 +69,12 @@ class Settings(BaseSettings):
         description="Groq API key for LLM reasoning",
     )
     groq_model: str = Field(
-        default="llama-3.3-70b-versatile",
-        description="Groq model name to use for reasoning",
+        default="openai/gpt-oss-120b",
+        description="Groq model for complex reasoning tasks. GPT-OSS 120B is recommended for structured output and reasoning.",
+    )
+    groq_model_fast: str = Field(
+        default="openai/gpt-oss-20b",
+        description="Groq model for fast, simple tasks like intent classification. GPT-OSS 20B offers ~1000 tok/s.",
     )
 
     # Microsoft Graph

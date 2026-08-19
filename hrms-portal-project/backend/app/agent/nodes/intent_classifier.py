@@ -102,10 +102,10 @@ def classify_intent_node(state: AgentState) -> dict:
 
     try:
         settings = get_settings()
-        # Use fast small model for classification (only needs one word response)
+        # Use fast model for classification (only needs one word response)
         llm = ChatGroq(
             api_key=settings.groq_api_key,
-            model_name="llama-3.1-8b-instant",
+            model_name=settings.groq_model_fast,
             temperature=0.0,
             max_tokens=20,
         )
