@@ -179,3 +179,86 @@ export interface CalendarEvent {
   end_time: string;
   attendees: string[];
 }
+
+// ============================================================================
+// KPI Types
+// ============================================================================
+
+/** KPI Quarter */
+export interface KPIQuarter {
+  id: string;
+  name: string;
+  year: number;
+  quarter: number;
+  start_date: string;
+  end_date: string;
+  mandatory_count: number;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+  kpi_count?: number;
+  mandatory_kpi_count?: number;
+}
+
+/** KPI Definition */
+export interface KPIDefinition {
+  id: string;
+  quarter_id: string;
+  title: string;
+  description: string | null;
+  is_mandatory: boolean;
+  order_index: number;
+  created_at: string;
+}
+
+/** KPI with user's completion status */
+export interface KPIWithCompletion extends KPIDefinition {
+  is_completed: boolean;
+  completion_note: string | null;
+  completed_at: string | null;
+}
+
+/** KPI Quarter with KPIs */
+export interface KPIQuarterWithKPIs extends KPIQuarter {
+  kpis: KPIDefinition[];
+}
+
+/** KPI Quarter with user's progress */
+export interface KPIQuarterWithProgress {
+  id: string;
+  name: string;
+  year: number;
+  quarter: number;
+  start_date: string;
+  end_date: string;
+  mandatory_count: number;
+  is_active: boolean;
+  kpis: KPIWithCompletion[];
+  total_kpis: number;
+  completed_kpis: number;
+  mandatory_completed: number;
+}
+
+/** KPI Completion update request */
+export interface KPICompletionUpdate {
+  is_completed: boolean;
+  completion_note?: string | null;
+}
+
+/** KPI Quarter create request */
+export interface KPIQuarterCreate {
+  name: string;
+  year: number;
+  quarter: number;
+  start_date: string;
+  end_date: string;
+  mandatory_count: number;
+}
+
+/** KPI Definition create request */
+export interface KPIDefinitionCreate {
+  title: string;
+  description?: string | null;
+  is_mandatory: boolean;
+  order_index: number;
+}

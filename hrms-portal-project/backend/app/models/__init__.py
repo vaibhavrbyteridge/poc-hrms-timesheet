@@ -11,6 +11,7 @@ from app.models.bot_notification import BotNotification
 from app.models.bot_session import BotSession
 from app.models.bot_user import BotUser
 from app.models.conversation import ConversationMessage
+from app.models.kpi import KPIQuarter, KPIDefinition, KPICompletion
 from app.models.login_attempt import LoginAttempt
 from app.models.notification import Notification
 from app.models.timesheet import TimesheetEntry
@@ -28,4 +29,7 @@ __all__ = [
     "BotNotification",
     "BotSession",
     "BotUser",
+    "KPIQuarter",
+    "KPIDefinition",
+    "KPICompletion",
 ]
