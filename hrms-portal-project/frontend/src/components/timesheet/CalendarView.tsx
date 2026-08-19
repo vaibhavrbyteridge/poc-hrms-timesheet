@@ -33,7 +33,7 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December"
 ];
 
-const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function CalendarView({
   selectedDate,
@@ -140,43 +140,51 @@ export function CalendarView({
     return entriesByDate[dateKey];
   }
 
-  function getHoursColor(hours: number): string {
-    if (hours >= 8) return "bg-green-100 text-green-800";
-    if (hours >= 4) return "bg-yellow-100 text-yellow-800";
-    if (hours > 0) return "bg-orange-100 text-orange-800";
+  function getHoursBadgeColor(hours: number): string {
+    if (hours >= 8) return "bg-green-500 text-white";
+    if (hours >= 6) return "bg-yellow-500 text-white";
+    if (hours > 0) return "bg-orange-500 text-white";
     return "";
   }
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
       {/* Header with month navigation */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={handlePrevMonth} aria-label="Previous month">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handlePrevMonth}
+            className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-full transition-colors"
+            aria-label="Previous month"
+          >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
-          </Button>
-          <h2 className="text-lg font-semibold text-primary-700 min-w-[160px] text-center">
+          </button>
+          <h2 className="text-lg font-semibold text-navy-900 min-w-[180px]">
             {MONTH_NAMES[viewMonth]}, {viewYear}
           </h2>
-          <Button variant="ghost" size="sm" onClick={handleNextMonth} aria-label="Next month">
+          <button
+            onClick={handleNextMonth}
+            className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-full transition-colors"
+            aria-label="Next month"
+          >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
-          </Button>
+          </button>
         </div>
         <div className="flex items-center gap-4">
           <Button variant="secondary" size="sm" onClick={handleGoToToday}>
             Current
           </Button>
-          <div className="flex items-center gap-3 text-xs text-gray-600">
-            <span className="flex items-center gap-1">
+          <div className="flex items-center gap-4 text-xs text-gray-500">
+            <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-gray-100 border border-gray-300"></span>
               Non-working days
             </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded bg-primary-100 border border-primary-300"></span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-primary-100 border border-primary-400"></span>
               Today
             </span>
           </div>
@@ -186,15 +194,15 @@ export function CalendarView({
       {/* Calendar grid */}
       <div className="p-4">
         {/* Day headers */}
-        <div className="grid grid-cols-7 mb-2">
+        <div className="grid grid-cols-7 mb-2 border-b border-gray-100 pb-2">
           {DAY_NAMES.map((name, idx) => (
             <div
               key={name}
               className={`text-center text-sm font-medium py-2 ${
-                isWeekend(idx) ? "text-gray-400" : "text-gray-700"
+                isWeekend(idx) ? "text-gray-400" : "text-gray-600"
               }`}
             >
-              {name.substring(0, 3)}
+              {name}
             </div>
           ))}
         </div>
@@ -208,7 +216,7 @@ export function CalendarView({
                   return (
                     <div
                       key={`empty-${dayIdx}`}
-                      className="h-20 rounded-md bg-gray-50"
+                      className="h-20 rounded-md bg-gray-50/50"
                     />
                   );
                 }
@@ -223,12 +231,12 @@ export function CalendarView({
                     key={day}
                     onClick={() => handleDayClick(day)}
                     className={`
-                      h-20 rounded-md border-2 text-left p-2 transition-all
-                      hover:border-primary-400 hover:shadow-sm
+                      h-20 rounded-md border-2 text-left p-2 transition-all relative
+                      hover:border-primary-400 hover:shadow-md
                       focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1
-                      ${selected ? "border-primary-600 bg-primary-50" : "border-transparent"}
+                      ${selected ? "border-primary-600 bg-primary-50 shadow-sm" : "border-transparent"}
                       ${todayFlag && !selected ? "border-primary-300 bg-primary-50/50" : ""}
-                      ${weekend ? "bg-gray-50" : "bg-white"}
+                      ${weekend ? "bg-gray-50" : "bg-white hover:bg-gray-50/50"}
                     `}
                     aria-label={`${MONTH_NAMES[viewMonth]} ${day}, ${viewYear}${entry ? `, ${entry.totalHours} hours logged` : ""}`}
                     aria-pressed={selected}
@@ -248,7 +256,7 @@ export function CalendarView({
                       {entry && entry.totalHours > 0 && (
                         <div className="mt-auto">
                           <span
-                            className={`inline-block px-1.5 py-0.5 rounded text-xs font-medium ${getHoursColor(
+                            className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${getHoursBadgeColor(
                               entry.totalHours
                             )}`}
                           >

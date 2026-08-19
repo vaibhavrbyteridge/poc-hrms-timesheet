@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Card, CardHeader, CardContent, Button } from "@/components/ui";
+import { Button } from "@/components/ui";
 import {
   CalendarView,
+  DailyEntryView,
   DayEntriesPanel,
-  TimesheetForm,
-  TimesheetList,
-  TimesheetFilters,
   ConfirmDialog,
 } from "@/components/timesheet";
 import { api, ApiRequestError } from "@/lib/api";
@@ -18,13 +16,7 @@ import type {
   PaginatedResult,
 } from "@/lib/types";
 
-type ViewMode = "calendar" | "list";
-
-interface Filters {
-  start_date?: string;
-  end_date?: string;
-  search?: string;
-}
+type ViewMode = "weekly" | "daily";
 
 function formatDateKey(date: Date): string {
   const year = date.getFullYear();
@@ -40,24 +32,18 @@ function getMonthDateRange(year: number, month: number): { start: string; end: s
   return { start, end };
 }
 
+function getTodayDateString(): string {
+  return new Date().toISOString().split("T")[0];
+}
+
 export default function TimesheetsPage() {
-  const [viewMode, setViewMode] = useState<ViewMode>("calendar");
+  const [viewMode, setViewMode] = useState<ViewMode>("weekly");
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [monthEntries, setMonthEntries] = useState<TimesheetEntry[]>([]);
+  const [todayEntries, setTodayEntries] = useState<TimesheetEntry[]>([]);
   const [isLoadingMonth, setIsLoadingMonth] = useState(false);
-
-  // List view state
-  const [entries, setEntries] = useState<TimesheetEntry[]>([]);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [filters, setFilters] = useState<Filters>({});
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingToday, setIsLoadingToday] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-
-  // Form mode state
-  const [showForm, setShowForm] = useState(false);
-  const [editingEntry, setEditingEntry] = useState<TimesheetEntry | null>(null);
 
   // Delete confirmation state
   const [deleteTarget, setDeleteTarget] = useState<TimesheetEntry | null>(null);
@@ -77,7 +63,7 @@ export default function TimesheetsPage() {
     return result;
   }, [monthEntries]);
 
-  // Get entries for selected date
+  // Get entries for selected date (weekly view)
   const selectedDateKey = formatDateKey(selectedDate);
   const selectedDateEntries = useMemo(() => {
     return monthEntries.filter((e) => e.entry_date === selectedDateKey);
@@ -87,7 +73,12 @@ export default function TimesheetsPage() {
     return selectedDateEntries.reduce((sum, e) => sum + Number(e.hours), 0);
   }, [selectedDateEntries]);
 
-  // Fetch entries for a month range (for calendar view)
+  // Calculate today's total hours (daily view)
+  const todayTotalHours = useMemo(() => {
+    return todayEntries.reduce((sum, e) => sum + Number(e.hours), 0);
+  }, [todayEntries]);
+
+  // Fetch entries for a month range (for weekly/calendar view)
   const fetchMonthEntries = useCallback(async (year: number, month: number) => {
     setIsLoadingMonth(true);
     try {
@@ -110,66 +101,43 @@ export default function TimesheetsPage() {
     }
   }, []);
 
-  // Fetch entries for list view
-  const fetchEntries = useCallback(async () => {
-    setIsLoading(true);
+  // Fetch today's entries (for daily view)
+  const fetchTodayEntries = useCallback(async () => {
+    setIsLoadingToday(true);
     try {
+      const today = getTodayDateString();
       const params = new URLSearchParams();
-      params.set("page", String(page));
+      params.set("page", "1");
       params.set("page_size", "50");
-      if (filters.start_date) params.set("start_date", filters.start_date);
-      if (filters.end_date) params.set("end_date", filters.end_date);
-      if (filters.search) params.set("search", filters.search);
+      params.set("start_date", today);
+      params.set("end_date", today);
 
       const result = await api.get<PaginatedResult<TimesheetEntry>>(
         `/timesheets?${params.toString()}`
       );
-      setEntries(result.items);
-      setTotalPages(result.pages);
-      setTotal(result.total);
+      setTodayEntries(result.items);
     } catch (err) {
-      console.error("Failed to fetch timesheets:", err);
+      console.error("Failed to fetch today's entries:", err);
+      setTodayEntries([]);
     } finally {
-      setIsLoading(false);
+      setIsLoadingToday(false);
     }
-  }, [page, filters]);
+  }, []);
 
-  // Initial load
+  // Initial load and view mode change
   useEffect(() => {
-    if (viewMode === "calendar") {
+    if (viewMode === "weekly") {
       fetchMonthEntries(selectedDate.getFullYear(), selectedDate.getMonth());
     } else {
-      fetchEntries();
+      fetchTodayEntries();
     }
-  }, [viewMode, fetchMonthEntries, fetchEntries, selectedDate]);
+  }, [viewMode, fetchMonthEntries, fetchTodayEntries, selectedDate]);
 
   function handleMonthChange(year: number, month: number) {
     fetchMonthEntries(year, month);
   }
 
-  // Create a new entry
-  async function handleCreate(data: TimesheetCreate | TimesheetUpdate) {
-    setIsSaving(true);
-    try {
-      await api.post<TimesheetEntry>("/timesheets", data);
-      setShowForm(false);
-      if (viewMode === "calendar") {
-        await fetchMonthEntries(selectedDate.getFullYear(), selectedDate.getMonth());
-      } else {
-        setPage(1);
-        await fetchEntries();
-      }
-    } catch (err) {
-      if (err instanceof ApiRequestError && err.errors) {
-        throw new Error(err.errors.map((e) => `${e.field}: ${e.message}`).join(", "));
-      }
-      throw err;
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  // Add entry for selected date (calendar view)
+  // Add entry for selected date (weekly view)
   async function handleAddForDate(data: TimesheetCreate) {
     setIsSaving(true);
     try {
@@ -185,29 +153,15 @@ export default function TimesheetsPage() {
     }
   }
 
-  // Update an existing entry
-  async function handleUpdate(data: TimesheetCreate | TimesheetUpdate) {
-    if (!editingEntry) return;
+  // Add entry for today (daily view)
+  async function handleAddForToday(data: TimesheetCreate) {
     setIsSaving(true);
     try {
-      await api.put<TimesheetEntry>(`/timesheets/${editingEntry.id}`, data);
-      setEditingEntry(null);
-      if (viewMode === "calendar") {
-        await fetchMonthEntries(selectedDate.getFullYear(), selectedDate.getMonth());
-      } else {
-        await fetchEntries();
-      }
+      await api.post<TimesheetEntry>("/timesheets", data);
+      await fetchTodayEntries();
     } catch (err) {
-      if (err instanceof ApiRequestError) {
-        if (err.status === 409) {
-          throw new Error("This entry has been approved and cannot be modified.");
-        }
-        if (err.status === 403) {
-          throw new Error("You do not have permission to edit this entry.");
-        }
-        if (err.errors) {
-          throw new Error(err.errors.map((e) => `${e.field}: ${e.message}`).join(", "));
-        }
+      if (err instanceof ApiRequestError && err.errors) {
+        throw new Error(err.errors.map((e) => `${e.field}: ${e.message}`).join(", "));
       }
       throw err;
     } finally {
@@ -215,7 +169,7 @@ export default function TimesheetsPage() {
     }
   }
 
-  // Update entry by ID (for calendar view)
+  // Update entry by ID (for weekly view)
   async function handleUpdateEntry(entryId: string, data: TimesheetUpdate) {
     setIsSaving(true);
     try {
@@ -236,35 +190,28 @@ export default function TimesheetsPage() {
     }
   }
 
-  // Delete an entry
-  async function handleDelete() {
-    if (!deleteTarget) return;
-    setIsDeleting(true);
+  // Update entry for today (daily view)
+  async function handleUpdateTodayEntry(entryId: string, data: TimesheetUpdate) {
+    setIsSaving(true);
     try {
-      await api.delete(`/timesheets/${deleteTarget.id}`);
-      setDeleteTarget(null);
-      if (viewMode === "calendar") {
-        await fetchMonthEntries(selectedDate.getFullYear(), selectedDate.getMonth());
-      } else {
-        await fetchEntries();
-      }
+      await api.put<TimesheetEntry>(`/timesheets/${entryId}`, data);
+      await fetchTodayEntries();
     } catch (err) {
       if (err instanceof ApiRequestError) {
         if (err.status === 409) {
-          alert("This entry has been approved and cannot be deleted.");
+          alert("This entry has been approved and cannot be modified.");
         } else if (err.status === 403) {
-          alert("You do not have permission to delete this entry.");
+          alert("You do not have permission to edit this entry.");
         } else {
-          alert(err.message || "Failed to delete entry.");
+          alert(err.message || "Failed to update entry.");
         }
       }
-      setDeleteTarget(null);
     } finally {
-      setIsDeleting(false);
+      setIsSaving(false);
     }
   }
 
-  // Delete entry by ID (for calendar view)
+  // Delete entry by ID (for weekly view)
   async function handleDeleteEntry(entryId: string) {
     try {
       await api.delete(`/timesheets/${entryId}`);
@@ -282,14 +229,31 @@ export default function TimesheetsPage() {
     }
   }
 
-  // Submit all draft entries for a day
+  // Delete entry for today (daily view)
+  async function handleDeleteTodayEntry(entryId: string) {
+    try {
+      await api.delete(`/timesheets/${entryId}`);
+      await fetchTodayEntries();
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.status === 409) {
+          alert("This entry has been approved and cannot be deleted.");
+        } else if (err.status === 403) {
+          alert("You do not have permission to delete this entry.");
+        } else {
+          alert(err.message || "Failed to delete entry.");
+        }
+      }
+    }
+  }
+
+  // Submit all draft entries for a day (weekly view)
   async function handleSubmitDay() {
     setIsSaving(true);
     try {
       const draftEntries = selectedDateEntries.filter((e) => e.status === "draft");
       for (const entry of draftEntries) {
         await api.put<TimesheetEntry>(`/timesheets/${entry.id}`, {
-          ...entry,
           status: "submitted",
         });
       }
@@ -302,57 +266,81 @@ export default function TimesheetsPage() {
     }
   }
 
-  function handleFilterChange(newFilters: Filters) {
-    setFilters(newFilters);
-    setPage(1);
+  // Submit all draft entries for today (daily view)
+  async function handleSubmitToday() {
+    setIsSaving(true);
+    try {
+      const draftEntries = todayEntries.filter((e) => e.status === "draft");
+      for (const entry of draftEntries) {
+        await api.put<TimesheetEntry>(`/timesheets/${entry.id}`, {
+          status: "submitted",
+        });
+      }
+      await fetchTodayEntries();
+    } catch (err) {
+      console.error("Failed to submit entries:", err);
+      alert("Failed to submit some entries. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
-  function handleEdit(entry: TimesheetEntry) {
-    setEditingEntry(entry);
-    setShowForm(false);
-  }
-
-  function handleCancelEdit() {
-    setEditingEntry(null);
+  // Delete confirmation handler
+  async function handleDeleteConfirm() {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      await api.delete(`/timesheets/${deleteTarget.id}`);
+      setDeleteTarget(null);
+      if (viewMode === "weekly") {
+        await fetchMonthEntries(selectedDate.getFullYear(), selectedDate.getMonth());
+      } else {
+        await fetchTodayEntries();
+      }
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        alert(err.message || "Failed to delete entry.");
+      }
+      setDeleteTarget(null);
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   return (
     <div className="space-y-6">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h1 className="text-2xl font-bold text-gray-900">Time</h1>
+        <h1 className="text-2xl font-bold text-navy-900">Time</h1>
         <div className="flex items-center gap-2">
           {/* View toggle */}
-          <div className="flex items-center bg-gray-100 rounded-lg p-1">
+          <div className="flex items-center bg-white border border-gray-200 rounded-lg p-1 shadow-sm">
             <button
-              onClick={() => setViewMode("calendar")}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                viewMode === "calendar"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-600 hover:text-gray-900"
+              onClick={() => setViewMode("weekly")}
+              className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${
+                viewMode === "weekly"
+                  ? "bg-navy-900 text-white shadow-sm"
+                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
               }`}
             >
               Weekly view
             </button>
             <button
-              onClick={() => setViewMode("list")}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                viewMode === "list"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-600 hover:text-gray-900"
+              onClick={() => setViewMode("daily")}
+              className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${
+                viewMode === "daily"
+                  ? "bg-navy-900 text-white shadow-sm"
+                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
               }`}
             >
               Daily view
             </button>
           </div>
-          {viewMode === "list" && !showForm && !editingEntry && (
-            <Button onClick={() => setShowForm(true)}>Add Entry</Button>
-          )}
         </div>
       </div>
 
-      {viewMode === "calendar" ? (
-        /* Calendar View */
+      {viewMode === "weekly" ? (
+        /* Weekly/Calendar View */
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Calendar */}
           <div className="xl:col-span-2">
@@ -380,69 +368,19 @@ export default function TimesheetsPage() {
           </div>
         </div>
       ) : (
-        /* List View */
-        <>
-          {/* Create Form */}
-          {showForm && (
-            <Card>
-              <CardHeader>
-                <h2 className="text-lg font-semibold text-gray-900">New Timesheet Entry</h2>
-              </CardHeader>
-              <CardContent>
-                <TimesheetForm
-                  onSubmit={handleCreate}
-                  onCancel={() => setShowForm(false)}
-                  isLoading={isSaving}
-                />
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Edit Form */}
-          {editingEntry && (
-            <Card>
-              <CardHeader>
-                <h2 className="text-lg font-semibold text-gray-900">
-                  Edit Entry — {editingEntry.jira_ref}
-                </h2>
-              </CardHeader>
-              <CardContent>
-                <TimesheetForm
-                  entry={editingEntry}
-                  onSubmit={handleUpdate}
-                  onCancel={handleCancelEdit}
-                  isLoading={isSaving}
-                />
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Filters */}
-          <Card>
-            <CardContent>
-              <TimesheetFilters onFilter={handleFilterChange} isLoading={isLoading} />
-            </CardContent>
-          </Card>
-
-          {/* Entry List */}
-          <Card>
-            <CardHeader>
-              <h2 className="text-lg font-semibold text-gray-900">Your Entries</h2>
-            </CardHeader>
-            <CardContent>
-              <TimesheetList
-                entries={entries}
-                page={page}
-                totalPages={totalPages}
-                total={total}
-                onPageChange={setPage}
-                onEdit={handleEdit}
-                onDelete={setDeleteTarget}
-                isLoading={isLoading}
-              />
-            </CardContent>
-          </Card>
-        </>
+        /* Daily View - Today only with table format */
+        <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
+          <DailyEntryView
+            entries={todayEntries}
+            totalHours={todayTotalHours}
+            onAddEntry={handleAddForToday}
+            onUpdateEntry={handleUpdateTodayEntry}
+            onDeleteEntry={handleDeleteTodayEntry}
+            onSubmitTimesheet={handleSubmitToday}
+            isLoading={isLoadingToday}
+            isSaving={isSaving}
+          />
+        </div>
       )}
 
       {/* Delete Confirmation Dialog */}
@@ -457,7 +395,7 @@ export default function TimesheetsPage() {
         confirmLabel="Delete"
         cancelLabel="Cancel"
         variant="danger"
-        onConfirm={handleDelete}
+        onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
         isLoading={isDeleting}
       />

@@ -30,6 +30,29 @@ const config: Config = {
           800: "#1e40af",
           900: "#1e3a8a",
         },
+        // Dark navy theme colors matching the ADP-style design
+        navy: {
+          50: "#f0f4f8",
+          100: "#d9e2ec",
+          200: "#bcccdc",
+          300: "#9fb3c8",
+          400: "#829ab1",
+          500: "#627d98",
+          600: "#486581",
+          700: "#334e68",
+          800: "#243b53",
+          900: "#102a43",
+          950: "#0a1929",
+        },
+        // Accent colors for badges and highlights
+        accent: {
+          blue: "#2563eb",
+          green: "#22c55e",
+          yellow: "#f59e0b",
+          orange: "#f97316",
+          red: "#ef4444",
+          purple: "#8b5cf6",
+        },
       },
       // Ensure max-width supports up to 2560px viewport
       maxWidth: {

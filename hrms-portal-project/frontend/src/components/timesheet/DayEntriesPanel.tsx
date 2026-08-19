@@ -20,32 +20,32 @@ interface DayEntriesPanelProps {
 function formatDate(date: Date): string {
   return date.toLocaleDateString("en-US", {
     weekday: "long",
-    year: "numeric",
     month: "long",
     day: "numeric",
+    year: "numeric",
   });
 }
 
-function getStatusBadgeClasses(status: string): string {
+function getStatusBadge(status: string): { bg: string; text: string } {
   switch (status) {
     case "approved":
-      return "bg-green-100 text-green-800";
+      return { bg: "bg-green-100", text: "text-green-700" };
     case "submitted":
-      return "bg-blue-100 text-blue-800";
+      return { bg: "bg-blue-100", text: "text-blue-700" };
     default:
-      return "bg-gray-100 text-gray-800";
+      return { bg: "bg-gray-100", text: "text-gray-700" };
   }
 }
 
-function getSourceBadgeClasses(source: string): string {
+function getSourceBadge(source: string): { bg: string; text: string } {
   switch (source) {
     case "ai_suggested":
     case "ai_agent":
-      return "bg-purple-100 text-purple-800";
+      return { bg: "bg-purple-100", text: "text-purple-700" };
     case "teams":
-      return "bg-indigo-100 text-indigo-800";
+      return { bg: "bg-indigo-100", text: "text-indigo-700" };
     default:
-      return "bg-gray-100 text-gray-600";
+      return { bg: "bg-gray-100", text: "text-gray-600" };
   }
 }
 
@@ -98,38 +98,36 @@ export function DayEntriesPanel({
   return (
     <div className="bg-white rounded-lg border border-gray-200 shadow-sm h-full flex flex-col">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-gray-200">
-        <div className="flex items-center justify-between">
+      <div className="px-4 py-4 border-b border-gray-200">
+        <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">
+            <h2 className="text-base font-semibold text-navy-900">
               {formatDate(selectedDate)}
             </h2>
-            <p className="text-sm text-gray-600 mt-0.5">
+            <p className="text-sm text-gray-500 mt-0.5">
               {entries.length} {entries.length === 1 ? "entry" : "entries"} • {totalHours}h total
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            {!showAddForm && !editingEntryId && (
-              <Button size="sm" onClick={() => setShowAddForm(true)}>
-                + Add time entry
-              </Button>
-            )}
-          </div>
+          {!showAddForm && !editingEntryId && (
+            <Button size="sm" onClick={() => setShowAddForm(true)}>
+              + Add time entry
+            </Button>
+          )}
         </div>
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto">
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="text-gray-600 animate-pulse">Loading entries...</div>
+            <div className="text-gray-500 animate-pulse">Loading entries...</div>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div>
             {/* Add Entry Form */}
             {showAddForm && (
-              <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
-                <h3 className="text-sm font-medium text-gray-700 mb-3">New Entry</h3>
+              <div className="p-4 bg-blue-50 border-b border-blue-100">
+                <h3 className="text-sm font-medium text-blue-800 mb-3">New Entry</h3>
                 <TimesheetForm
                   onSubmit={handleAdd}
                   onCancel={() => setShowAddForm(false)}
@@ -140,9 +138,9 @@ export function DayEntriesPanel({
 
             {/* Edit Entry Form */}
             {editingEntry && (
-              <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-                <h3 className="text-sm font-medium text-blue-700 mb-3">
-                  Edit Entry — {editingEntry.jira_ref}
+              <div className="p-4 bg-yellow-50 border-b border-yellow-100">
+                <h3 className="text-sm font-medium text-yellow-800 mb-3">
+                  Edit: {editingEntry.jira_ref}
                 </h3>
                 <TimesheetForm
                   entry={editingEntry}
@@ -155,109 +153,105 @@ export function DayEntriesPanel({
 
             {/* Entry List */}
             {entries.length === 0 && !showAddForm ? (
-              <div className="text-center py-12">
-                <div className="text-4xl mb-3">📝</div>
-                <p className="text-gray-600 text-sm">No entries for this day yet.</p>
-                <p className="text-gray-500 text-xs mt-1">
-                  Click &quot;Add time entry&quot; or use the AI Chat to log your work.
+              <div className="text-center py-12 px-4">
+                <div className="text-3xl mb-2">📝</div>
+                <p className="text-gray-600 text-sm">No entries for this day.</p>
+                <p className="text-gray-400 text-xs mt-1">
+                  Click &quot;Add time entry&quot; to log your work.
                 </p>
               </div>
             ) : (
-              <div className="space-y-2">
-                {entries.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className={`p-3 rounded-lg border ${
-                      editingEntryId === entry.id
-                        ? "border-blue-300 bg-blue-50/50"
-                        : "border-gray-200 bg-white hover:bg-gray-50"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-sm font-medium text-gray-900">
-                            {entry.jira_ref}
-                          </span>
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${getStatusBadgeClasses(
-                              entry.status
-                            )}`}
-                          >
-                            {entry.status}
-                          </span>
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${getSourceBadgeClasses(
-                              entry.source
-                            )}`}
-                          >
-                            {entry.source === "ai_suggested" || entry.source === "ai_agent"
-                              ? "AI"
-                              : entry.source}
-                          </span>
-                        </div>
-                        <p className="text-sm text-gray-600 mt-1 line-clamp-2">
-                          {entry.description}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-lg font-semibold text-gray-900">
-                          {entry.hours}h
-                        </span>
-                        {entry.status !== "approved" && !editingEntryId && (
-                          <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setEditingEntryId(entry.id)}
-                              aria-label={`Edit ${entry.jira_ref}`}
+              <div className="divide-y divide-gray-100">
+                {entries.map((entry) => {
+                  const statusBadge = getStatusBadge(entry.status);
+                  const sourceBadge = getSourceBadge(entry.source);
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`px-4 py-3 hover:bg-gray-50 transition-colors ${
+                        editingEntryId === entry.id ? "bg-yellow-50/50" : ""
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-sm font-semibold text-navy-900">
+                              {entry.jira_ref}
+                            </span>
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${statusBadge.bg} ${statusBadge.text}`}
                             >
-                              ✏️
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleDelete(entry.id)}
-                              disabled={deletingId === entry.id}
-                              aria-label={`Delete ${entry.jira_ref}`}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              {entry.status}
+                            </span>
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${sourceBadge.bg} ${sourceBadge.text}`}
                             >
-                              {deletingId === entry.id ? "..." : "🗑️"}
-                            </Button>
+                              {entry.source === "ai_suggested" || entry.source === "ai_agent"
+                                ? "AI"
+                                : entry.source}
+                            </span>
                           </div>
-                        )}
+                          <p className="text-sm text-gray-600 mt-1 line-clamp-1">
+                            {entry.description}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-lg font-bold text-navy-900">
+                            {entry.hours}h
+                          </span>
+                          {entry.status !== "approved" && !editingEntryId && (
+                            <div className="flex items-center gap-0.5">
+                              <button
+                                onClick={() => setEditingEntryId(entry.id)}
+                                className="p-1.5 text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
+                                aria-label={`Edit ${entry.jira_ref}`}
+                              >
+                                ✏️
+                              </button>
+                              <button
+                                onClick={() => handleDelete(entry.id)}
+                                disabled={deletingId === entry.id}
+                                className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors disabled:opacity-50"
+                                aria-label={`Delete ${entry.jira_ref}`}
+                              >
+                                🗑️
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         )}
       </div>
 
-      {/* Footer with summary and submit */}
+      {/* Footer */}
       <div className="px-4 py-3 border-t border-gray-200 bg-gray-50">
         <div className="flex items-center justify-between">
-          <div className="text-sm">
-            <span className="text-gray-600">Hours Added</span>
-            <div className="text-2xl font-bold text-gray-900">
-              {totalHours} <span className="text-lg font-normal text-gray-500">of 8</span>
+          <div>
+            <span className="text-xs text-gray-500 uppercase tracking-wide">Hours Added</span>
+            <div className="text-xl font-bold text-navy-900">
+              {totalHours} <span className="text-base font-normal text-gray-400">of 8</span>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div>
             {allApproved ? (
-              <span className="text-sm text-green-600 font-medium">✓ All entries approved</span>
+              <span className="text-sm text-green-600 font-medium">✓ Approved</span>
             ) : hasUnsubmittedEntries ? (
               <Button
                 onClick={onSubmitDay}
                 disabled={isSaving || entries.length === 0}
               >
-                {isSaving ? "Submitting..." : "Submit Timesheet"}
+                Submit Timesheet
               </Button>
-            ) : (
-              <span className="text-sm text-blue-600 font-medium">📤 Submitted for approval</span>
-            )}
+            ) : entries.length > 0 ? (
+              <span className="text-sm text-blue-600 font-medium">📤 Submitted</span>
+            ) : null}
           </div>
         </div>
       </div>

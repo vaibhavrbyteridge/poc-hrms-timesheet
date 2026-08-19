@@ -27,7 +27,7 @@ export function Navigation() {
 
   return (
     <nav
-      className="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-50"
+      className="bg-navy-900 border-b border-navy-800 shadow-lg sticky top-0 z-50"
       aria-label="Main navigation"
     >
       <div className="max-w-[2560px] mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
@@ -36,7 +36,7 @@ export function Navigation() {
           <div className="flex items-center gap-2 min-w-0 shrink-0">
             <Link
               href="/"
-              className="text-lg sm:text-xl font-bold text-primary-700 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 rounded"
+              className="text-lg sm:text-xl font-bold text-white whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900 rounded"
               aria-label="Timesheet AI - Go to Dashboard"
             >
               Timesheet AI
@@ -57,12 +57,12 @@ export function Navigation() {
                   href={link.href}
                   role="menuitem"
                   className={`
-                    flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition-colors
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2
+                    flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900
                     ${
                       isActive
-                        ? "bg-primary-100 text-primary-700 font-semibold"
-                        : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"
+                        ? "bg-primary-600 text-white shadow-md"
+                        : "text-gray-300 hover:bg-navy-800 hover:text-white"
                     }
                   `}
                   aria-current={isActive ? "page" : undefined}
@@ -75,15 +75,15 @@ export function Navigation() {
           </div>
 
           {/* User info and actions */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
             {user && (
-              <span className="hidden lg:inline text-sm text-gray-700 truncate max-w-[150px]">
+              <span className="hidden lg:inline text-sm text-gray-300 truncate max-w-[180px]">
                 {user.name}
               </span>
             )}
             <button
               onClick={logout}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-navy-800 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900"
               aria-label="Sign out"
               type="button"
             >
@@ -94,7 +94,7 @@ export function Navigation() {
             {/* Mobile menu toggle button (below 768px) */}
             <button
               onClick={toggleMobileMenu}
-              className="md:hidden inline-flex items-center justify-center p-2 rounded-md text-gray-700 hover:bg-gray-100 hover:text-gray-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+              className="md:hidden inline-flex items-center justify-center p-2 rounded-md text-gray-300 hover:bg-navy-800 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900"
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
               aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
@@ -122,7 +122,7 @@ export function Navigation() {
           role="menu"
           aria-label="Mobile navigation menu"
         >
-          <div className="flex flex-col space-y-1 border-t border-gray-100 pt-2">
+          <div className="flex flex-col space-y-1 border-t border-navy-700 pt-2">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
               return (
@@ -133,11 +133,11 @@ export function Navigation() {
                   onClick={closeMobileMenu}
                   className={`
                     flex items-center gap-2 px-3 py-2.5 rounded-md text-sm font-medium transition-colors
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900
                     ${
                       isActive
-                        ? "bg-primary-100 text-primary-700 font-semibold"
-                        : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"
+                        ? "bg-primary-600 text-white"
+                        : "text-gray-300 hover:bg-navy-800 hover:text-white"
                     }
                   `}
                   aria-current={isActive ? "page" : undefined}
@@ -154,7 +154,7 @@ export function Navigation() {
                 closeMobileMenu();
                 logout();
               }}
-              className="flex items-center gap-2 px-3 py-2.5 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 w-full text-left"
+              className="flex items-center gap-2 px-3 py-2.5 rounded-md text-sm font-medium text-gray-300 hover:bg-navy-800 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900 w-full text-left"
               aria-label="Sign out"
               type="button"
               role="menuitem"
