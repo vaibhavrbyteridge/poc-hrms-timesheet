@@ -64,12 +64,12 @@ def _get_user_role(request: Request) -> str:
 
 
 def _require_admin(request: Request) -> None:
-    """Verify user has admin role."""
+    """Verify user has admin or manager role for KPI management."""
     role = _get_user_role(request)
-    if role != "admin":
+    if role not in ("admin", "manager"):
         raise HTTPException(
             status_code=403,
-            detail="Admin access required for this operation.",
+            detail="Manager access required for this operation.",
         )
 
 
@@ -85,14 +85,14 @@ async def list_quarters(
 ) -> List[KPIQuarterResponse]:
     """List all KPI quarters.
     
-    Admins can see all quarters (including inactive).
+    Admins and managers can see all quarters (including inactive).
     Regular users only see active quarters.
     """
     _get_user_id(request)  # Verify authenticated
     role = _get_user_role(request)
     
-    # Non-admins can only see active quarters
-    if role != "admin":
+    # Non-managers can only see active quarters
+    if role not in ("admin", "manager"):
         active_only = True
     
     return await service.get_quarters(active_only=active_only)

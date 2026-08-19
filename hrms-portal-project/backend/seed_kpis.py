@@ -21,19 +21,29 @@ async def seed():
     session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     async with session_factory() as session:
-        # Get admin user
+        # Get manager user (who creates KPIs)
         result = await session.execute(
-            select(User).where(User.email == "vaibhavr@byteridge.com")
+            select(User).where(User.email == "gauravs@byteridge.com")
         )
-        admin_user = result.scalar_one_or_none()
+        manager_user = result.scalar_one_or_none()
 
-        if not admin_user:
-            print("Error: Admin user vaibhavr@byteridge.com not found. Run seed_user.py first.")
+        if not manager_user:
+            # Fallback to admin user if manager doesn't exist
+            result = await session.execute(
+                select(User).where(User.email == "vaibhavr@byteridge.com")
+            )
+            manager_user = result.scalar_one_or_none()
+            
+        if not manager_user:
+            print("Error: No manager or admin user found. Run seed_user.py first.")
             return
 
-        print(f"Found admin user: {admin_user.name}")
+        print(f"Found creator user: {manager_user.name} ({manager_user.role})")
 
-        # Clear existing KPI data
+        # Clear existing KPI data in correct order (due to FK constraints)
+        from app.models.kpi import KPICompletion, KPIDefinition
+        await session.execute(delete(KPICompletion))
+        await session.execute(delete(KPIDefinition))
         await session.execute(delete(KPIQuarter))
         print("Cleared existing KPI data")
 
@@ -47,7 +57,7 @@ async def seed():
             end_date=date(2026, 9, 30),
             mandatory_count=2,
             is_active=True,
-            created_by=admin_user.id,
+            created_by=manager_user.id,
             created_at=datetime.utcnow(),
         )
         session.add(q3_2026)

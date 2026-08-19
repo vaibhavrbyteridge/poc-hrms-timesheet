@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Card, CardHeader, CardContent, Button } from "@/components/ui";
+import { Card, CardHeader, CardContent } from "@/components/ui";
 import { ChatInterface } from "@/components/chat";
 import { KPIProgressCard, KPIManagement } from "@/components/kpi";
 import { api } from "@/lib/api";
@@ -31,7 +31,7 @@ function getMonthName(): string {
   return new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
-type ViewTab = "overview" | "kpis" | "manage-kpis";
+type ViewTab = "overview" | "manage-kpis";
 
 export default function PerformancePage() {
   const { user } = useAuth();
@@ -40,7 +40,8 @@ export default function PerformancePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [showChat, setShowChat] = useState(true);
 
-  const isAdmin = user?.role === "admin";
+  // Manager can manage KPIs (admin and manager roles)
+  const isManager = user?.role === "admin" || user?.role === "manager";
 
   const fetchPerformanceData = useCallback(async () => {
     setIsLoading(true);
@@ -144,6 +145,26 @@ export default function PerformancePage() {
     }
   };
 
+  // AI Chat Panel component (reusable across tabs)
+  const AIChatPanel = () => (
+    <div className="xl:col-span-1">
+      <Card className="h-[calc(100vh-14rem)] flex flex-col sticky top-20">
+        <CardHeader className="border-b border-gray-200 bg-gradient-to-r from-primary-50 to-purple-50">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">🤖</span>
+            <div>
+              <h2 className="text-lg font-semibold text-navy-900">AI Performance Assistant</h2>
+              <p className="text-xs text-gray-500">Ask about your work patterns and KPIs</p>
+            </div>
+          </div>
+        </CardHeader>
+        <div className="flex-1 overflow-hidden">
+          <ChatInterface />
+        </div>
+      </Card>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -153,29 +174,19 @@ export default function PerformancePage() {
           <p className="text-gray-600 mt-1">{getMonthName()} Overview</p>
         </div>
         <div className="flex items-center gap-2">
-          {/* Tab buttons */}
-          <div className="flex items-center bg-white border border-gray-200 rounded-lg p-1 shadow-sm mr-2">
-            <button
-              onClick={() => setActiveTab("overview")}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                activeTab === "overview"
-                  ? "bg-navy-900 text-white"
-                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-              }`}
-            >
-              Overview
-            </button>
-            <button
-              onClick={() => setActiveTab("kpis")}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
-                activeTab === "kpis"
-                  ? "bg-navy-900 text-white"
-                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-              }`}
-            >
-              My KPIs
-            </button>
-            {isAdmin && (
+          {/* Tab buttons - only show if manager */}
+          {isManager && (
+            <div className="flex items-center bg-white border border-gray-200 rounded-lg p-1 shadow-sm mr-2">
+              <button
+                onClick={() => setActiveTab("overview")}
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
+                  activeTab === "overview"
+                    ? "bg-navy-900 text-white"
+                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                }`}
+              >
+                Overview
+              </button>
               <button
                 onClick={() => setActiveTab("manage-kpis")}
                 className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
@@ -186,8 +197,8 @@ export default function PerformancePage() {
               >
                 Manage KPIs
               </button>
-            )}
-          </div>
+            </div>
+          )}
           <button
             onClick={() => setShowChat(!showChat)}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
@@ -202,39 +213,17 @@ export default function PerformancePage() {
         </div>
       </div>
 
-      {/* KPI Management Tab (Admin only) */}
-      {activeTab === "manage-kpis" && isAdmin && (
-        <KPIManagement />
-      )}
-
-      {/* KPIs Tab */}
-      {activeTab === "kpis" && (
+      {/* KPI Management Tab (Manager only) */}
+      {activeTab === "manage-kpis" && isManager && (
         <div className={`grid gap-6 ${showChat ? "grid-cols-1 xl:grid-cols-3" : "grid-cols-1"}`}>
           <div className={showChat ? "xl:col-span-2" : ""}>
-            <KPIProgressCard />
+            <KPIManagement />
           </div>
-          {showChat && (
-            <div className="xl:col-span-1">
-              <Card className="h-[calc(100vh-14rem)] flex flex-col sticky top-20">
-                <CardHeader className="border-b border-gray-200 bg-gradient-to-r from-primary-50 to-purple-50">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">🤖</span>
-                    <div>
-                      <h2 className="text-lg font-semibold text-navy-900">AI Performance Assistant</h2>
-                      <p className="text-xs text-gray-500">Ask about your KPIs and progress</p>
-                    </div>
-                  </div>
-                </CardHeader>
-                <div className="flex-1 overflow-hidden">
-                  <ChatInterface />
-                </div>
-              </Card>
-            </div>
-          )}
+          {showChat && <AIChatPanel />}
         </div>
       )}
 
-      {/* Overview Tab */}
+      {/* Overview Tab - Merged with KPIs */}
       {activeTab === "overview" && (
         <div className={`grid gap-6 ${showChat ? "grid-cols-1 xl:grid-cols-3" : "grid-cols-1"}`}>
           {/* Main Performance Content */}
@@ -298,23 +287,8 @@ export default function PerformancePage() {
                   </Card>
                 </div>
 
-                {/* KPI Quick View Card */}
-                <Card className="border-primary-100 bg-gradient-to-r from-primary-50/50 to-purple-50/50">
-                  <CardContent className="py-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <span className="text-2xl">📋</span>
-                        <div>
-                          <p className="font-medium text-navy-900">Quarterly KPI Progress</p>
-                          <p className="text-sm text-gray-500">Track and complete your quarterly goals</p>
-                        </div>
-                      </div>
-                      <Button variant="secondary" onClick={() => setActiveTab("kpis")}>
-                        View KPIs →
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
+                {/* KPI Progress Card - Integrated into Overview */}
+                <KPIProgressCard />
 
                 {/* Charts Row */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -428,24 +402,7 @@ export default function PerformancePage() {
           </div>
 
           {/* AI Chat Panel */}
-          {showChat && (
-            <div className="xl:col-span-1">
-              <Card className="h-[calc(100vh-14rem)] flex flex-col sticky top-20">
-                <CardHeader className="border-b border-gray-200 bg-gradient-to-r from-primary-50 to-purple-50">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">🤖</span>
-                    <div>
-                      <h2 className="text-lg font-semibold text-navy-900">AI Performance Assistant</h2>
-                      <p className="text-xs text-gray-500">Ask about your work patterns</p>
-                    </div>
-                  </div>
-                </CardHeader>
-                <div className="flex-1 overflow-hidden">
-                  <ChatInterface />
-                </div>
-              </Card>
-            </div>
-          )}
+          {showChat && <AIChatPanel />}
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 /** User roles */
-export type UserRole = "user" | "admin";
+export type UserRole = "user" | "manager" | "admin";
 
 /** Timesheet entry status */
 export type EntryStatus = "draft" | "submitted" | "approved";

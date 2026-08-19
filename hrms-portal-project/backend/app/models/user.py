@@ -20,7 +20,7 @@ class User(Base):
     employee_id = Column(String(50), unique=True, nullable=False)
     password_hash = Column(String(128), nullable=False)
     role = Column(
-        Enum("user", "admin", name="user_role"),
+        Enum("user", "manager", "admin", name="user_role"),
         default="user",
         nullable=False,
     )
