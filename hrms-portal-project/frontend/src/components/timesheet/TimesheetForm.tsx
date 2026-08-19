@@ -26,9 +26,13 @@ function getTodayString(): string {
 }
 
 function getMinDateString(): string {
+  // Allow entries from the beginning of the current year or 365 days back, whichever is earlier
   const d = new Date();
-  d.setDate(d.getDate() - 90);
-  return d.toISOString().split("T")[0];
+  const yearStart = new Date(d.getFullYear(), 0, 1);
+  const daysAgo = new Date();
+  daysAgo.setDate(daysAgo.getDate() - 365);
+  const minDate = yearStart < daysAgo ? yearStart : daysAgo;
+  return minDate.toISOString().split("T")[0];
 }
 
 function validateFields(fields: {
@@ -51,7 +55,7 @@ function validateFields(fields: {
     } else if (date > today) {
       errors.entry_date = "Date cannot be in the future";
     } else if (date < minDate) {
-      errors.entry_date = "Date cannot be more than 90 days in the past";
+      errors.entry_date = "Date cannot be more than 1 year in the past";
     }
   }
 

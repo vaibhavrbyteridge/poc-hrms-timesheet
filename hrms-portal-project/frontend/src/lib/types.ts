@@ -5,7 +5,7 @@ export type UserRole = "user" | "admin";
 export type EntryStatus = "draft" | "submitted" | "approved";
 
 /** Timesheet entry source */
-export type EntrySource = "web" | "teams" | "ai_suggested";
+export type EntrySource = "web" | "teams" | "ai_suggested" | "ai_agent";
 
 /** Chat message source */
 export type ChatSource = "web" | "teams";

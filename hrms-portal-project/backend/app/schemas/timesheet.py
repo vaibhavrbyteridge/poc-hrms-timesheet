@@ -39,8 +39,12 @@ class TimesheetCreate(BaseModel):
         today = date.today()
         if v > today:
             raise ValueError("Entry date cannot be in the future")
-        if v < today - timedelta(days=90):
-            raise ValueError("Entry date cannot be more than 90 days in the past")
+        # Allow entries from the start of the current year or 365 days back
+        year_start = date(today.year, 1, 1)
+        days_ago = today - timedelta(days=365)
+        min_date = min(year_start, days_ago)
+        if v < min_date:
+            raise ValueError("Entry date cannot be more than 1 year in the past")
         return v
 
 
@@ -51,6 +55,7 @@ class TimesheetUpdate(BaseModel):
     jira_ref: Optional[str] = Field(None, max_length=16)
     description: Optional[str] = Field(None, min_length=1, max_length=500)
     hours: Optional[float] = Field(None, ge=0.25, le=24.00)
+    status: Optional[Literal["draft", "submitted"]] = None
 
     @field_validator("jira_ref")
     @classmethod
@@ -75,9 +80,13 @@ class TimesheetUpdate(BaseModel):
             today = date.today()
             if v > today:
                 raise ValueError("Entry date cannot be in the future")
-            if v < today - timedelta(days=90):
+            # Allow entries from the start of the current year or 365 days back
+            year_start = date(today.year, 1, 1)
+            days_ago = today - timedelta(days=365)
+            min_date = min(year_start, days_ago)
+            if v < min_date:
                 raise ValueError(
-                    "Entry date cannot be more than 90 days in the past"
+                    "Entry date cannot be more than 1 year in the past"
                 )
         return v
 
