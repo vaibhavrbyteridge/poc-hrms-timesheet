@@ -4,11 +4,13 @@ import { TodayEntries } from "@/components/dashboard/TodayEntries";
 import { WeeklySummary } from "@/components/dashboard/WeeklySummary";
 import { JiraTasks } from "@/components/dashboard/JiraTasks";
 import { UpcomingEvents } from "@/components/dashboard/UpcomingEvents";
+import { MyPerformanceCard } from "@/components/dashboard/MyPerformanceCard";
 
 /**
  * Dashboard page displaying:
  * - Today's timesheet entries
  * - Weekly hours summary (Mon-Sun)
+ * - My Performance card with link to performance page
  * - Assigned Jira tasks
  * - Upcoming calendar events (7 days)
  *
@@ -20,13 +22,14 @@ import { UpcomingEvents } from "@/components/dashboard/UpcomingEvents";
 export default function DashboardPage() {
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+      <h1 className="text-2xl font-bold text-navy-900">Dashboard</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <TodayEntries />
         <WeeklySummary />
-        <JiraTasks />
+        <MyPerformanceCard />
         <UpcomingEvents />
+        <JiraTasks />
       </div>
     </div>
   );
