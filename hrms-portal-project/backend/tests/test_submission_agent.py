@@ -1,7 +1,7 @@
 """Unit tests for the Submission Agent node.
 
 Tests verify:
-- Successful submission of all approved entries with source="ai_agent"
+- Successful submission of all approved entries with original source preserved
 - Confirmation message includes entry count and total hours
 - Error handling for ToolExecutionError (retains entries, offers retry)
 - Partial failure handling (some succeed, some fail)
@@ -58,7 +58,7 @@ def _make_state(**overrides) -> dict:
     return base
 
 
-def _make_entry(description="Task work", hours=2.0, jira_ref="PROJ-101", **extra):
+def _make_entry(description="Task work", hours=2.0, jira_ref="PROJ-101", source="jira", **extra):
     """Create a sample approved entry dict."""
     entry = {
         "user_id": "test-user-123",
@@ -67,7 +67,7 @@ def _make_entry(description="Task work", hours=2.0, jira_ref="PROJ-101", **extra
         "description": description,
         "jira_ref": jira_ref,
         "hours": hours,
-        "source": "ai_suggested",  # Should be overwritten to "ai_agent"
+        "source": source,  # Preserved from original source (jira, calendar, etc.)
     }
     entry.update(extra)
     return entry
@@ -99,9 +99,9 @@ class TestSubmissionAgentSuccess:
         assert result["approved_entries"] == []
 
     @pytest.mark.asyncio
-    async def test_sets_source_to_ai_agent(self):
-        """Requirement 7.2: Source field set to 'ai_agent' for all entries."""
-        entries = [_make_entry("Work", 3.0, "PROJ-200")]
+    async def test_preserves_original_source(self):
+        """Requirement 7.2: Source field preserves original source (jira, calendar, etc.)."""
+        entries = [_make_entry("Work", 3.0, "PROJ-200", source="jira")]
         state = _make_state(approved_entries=entries)
 
         with patch(
@@ -112,9 +112,9 @@ class TestSubmissionAgentSuccess:
             )
             await submission_agent_node(state)
 
-            # Check the entry passed to update_timesheet has source="ai_agent"
+            # Check the entry passed to update_timesheet preserves the original source
             call_args = mock_tool.ainvoke.call_args[0][0]
-            assert call_args["entry"]["source"] == "ai_agent"
+            assert call_args["entry"]["source"] == "jira"
 
     @pytest.mark.asyncio
     async def test_confirmation_message_includes_count_and_hours(self):

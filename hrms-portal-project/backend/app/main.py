@@ -193,6 +193,7 @@ def create_app() -> FastAPI:
     from app.routers.health import router as health_router
     from app.routers.jira import router as jira_router
     from app.routers.kpi import router as kpi_router
+    from app.routers.performance import router as performance_router
     from app.routers.teams_webhook import router as teams_webhook_router
     from app.routers.timesheets import router as timesheets_router
     from app.routers.users import router as users_router
@@ -204,6 +205,7 @@ def create_app() -> FastAPI:
     app.include_router(chat_router)
     app.include_router(jira_router)
     app.include_router(kpi_router)
+    app.include_router(performance_router)
     app.include_router(teams_webhook_router)
     app.include_router(timesheets_router)
     app.include_router(users_router)

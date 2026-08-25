@@ -118,7 +118,7 @@ class TestBuildEntryFromEvent:
         assert entry["description"] == "Sprint Planning"
         assert entry["hours"] == 1.0
         assert entry["project_name"] == "Meeting"
-        assert entry["source"] == "ai_suggested"
+        assert entry["source"] == "calendar"
         assert entry["jira_ref"] is None
 
     def test_event_with_attendees(self):
@@ -181,7 +181,7 @@ class TestBuildEntryFromTicket:
         assert entry["jira_ref"] == "DEV-123"
         assert entry["description"] == "Implement login page"
         assert entry["project_name"] == "Sprint 42"
-        assert entry["source"] == "ai_suggested"
+        assert entry["source"] == "jira"
         assert entry["hours"] == 1.5  # 3 * 0.5
 
     def test_ticket_without_story_points(self):
@@ -355,7 +355,7 @@ class TestGenerateDaySuggestions:
             assert "project_name" in entry
             assert "description" in entry
             assert "hours" in entry
-            assert entry["source"] == "ai_suggested"
+            assert entry["source"] in ("jira", "calendar", "teams_call", "user_input", "kpi_kra")
             assert "entry_date" in entry
 
     def test_no_data_from_either_source(self):

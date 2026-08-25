@@ -186,7 +186,7 @@ class TestParseFollowUpResponse:
         activity = result["follow_up_activities"][0]
         assert activity["description"] == "code review"
         assert activity["hours"] == 2.0
-        assert activity["source"] == "manual"
+        assert activity["source"] == "user_input"
         assert activity["category"] == "manual_activity"
 
     @pytest.mark.asyncio
@@ -340,8 +340,8 @@ class TestParseFollowUpResponse:
         assert hours_map["bug fixing"] == 2.0
 
     @pytest.mark.asyncio
-    async def test_all_activities_have_manual_source(self):
-        """All follow-up activities should have source='manual'."""
+    async def test_all_activities_have_user_input_source(self):
+        """All follow-up activities should have source='user_input'."""
         state = self._make_state(
             "code review - 1h\nbug fixing - 2h\ndocumentation - 1h"
         )
@@ -349,7 +349,7 @@ class TestParseFollowUpResponse:
         result = await parse_follow_up_response(state)
 
         for activity in result["follow_up_activities"]:
-            assert activity["source"] == "manual"
+            assert activity["source"] == "user_input"
             assert activity["category"] == "manual_activity"
 
     @pytest.mark.asyncio

@@ -14,6 +14,8 @@ Requirements: 6.4, 6.5, 14.1
 
 import json
 import logging
+import re
+from datetime import date
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
@@ -53,12 +55,21 @@ Intent types:
 - summarise_day: User wants to know what they did today.
 - general_question: User has a general question about timesheets.
 
+IMPORTANT CONTEXT RULES:
+1. When user says "log it", "log these", "log them", "submit these", etc., look at the CONVERSATION HISTORY to find what activities were previously mentioned or listed.
+2. Activities mentioned in conversation (like meetings, tasks, completed work) should be extracted and converted to draft entries.
+3. If the user lists specific activities (e.g., "I completed: Meeting A - 1h, Task B - 2h"), create entries for ALL of them.
+4. NEVER say activities are "already logged" unless they actually appear in the timesheet_entries context with the same details.
+5. Check existing timesheet_entries to avoid creating duplicates.
+
 When parameters are missing, identify which ones are needed.
 
 For write operations (create_entry, update_entry):
 - Extract or infer parameters from the message and conversation context.
-- If parameters are missing, list them clearly.
-- If all parameters are present, generate draft timesheet entries as JSON.
+- If user lists multiple activities, create draft entries for EACH one.
+- Use calendar_events for meeting durations when available.
+- If parameters are missing and cannot be inferred from context, list them clearly.
+- If all parameters are present or can be inferred, generate draft timesheet entries as JSON.
 
 For read operations (query_entries, summarise_day, general_question):
 - Generate a helpful response based on the available context data.
@@ -74,6 +85,7 @@ IMPORTANT: Respond in valid JSON format with the following structure:
 
 For read operations, set has_all_params to true and provide the response directly.
 For draft_entries, always set source to "ai_suggested".
+When creating entries from conversation context, use today's date if not specified.
 """
 
 
@@ -89,7 +101,9 @@ def _build_context_message(state: AgentState) -> str:
     if context.get("jira_tickets"):
         parts.append(f"Jira tickets: {json.dumps(context['jira_tickets'][:10])}")
     if context.get("timesheet_entries"):
-        parts.append(f"Existing timesheet entries: {json.dumps(context['timesheet_entries'][:10])}")
+        parts.append(f"ALREADY LOGGED timesheet entries (DO NOT duplicate these): {json.dumps(context['timesheet_entries'][:10])}")
+    else:
+        parts.append("No timesheet entries logged yet for today.")
 
     conversation_history = state.get("conversation_history", [])
     if conversation_history:
@@ -98,7 +112,7 @@ def _build_context_message(state: AgentState) -> str:
             f"  {msg.get('role', 'user')}: {msg.get('content', '')}"
             for msg in recent
         )
-        parts.append(f"Recent conversation:\n{history_text}")
+        parts.append(f"Recent conversation (IMPORTANT - extract activities mentioned here if user wants to log them):\n{history_text}")
 
     follow_up_count = state.get("follow_up_count", 0)
     if follow_up_count > 0:
@@ -108,6 +122,111 @@ def _build_context_message(state: AgentState) -> str:
             parts.append(f"Previously identified missing parameters: {', '.join(missing)}")
 
     return "\n\n".join(parts)
+
+
+def _parse_activities_from_message(message: str, existing_entries: list[dict]) -> list[dict]:
+    """Parse activities directly from user's message when they list completed work.
+    
+    This handles cases like:
+    - "I have completed working on: • Upskilling call — 3.0h • 1:1 with Team Lead — 0.5h"
+    - "Log these: Meeting A - 2h, Task B - 1h"
+    
+    Args:
+        message: The user's message containing activity list.
+        existing_entries: Already logged timesheet entries to avoid duplicates.
+        
+    Returns:
+        List of draft entry dicts, or empty list if no activities found.
+    """
+    activities = []
+    today_str = date.today().isoformat()
+    
+    # Get descriptions of existing entries for duplicate detection
+    existing_descriptions = {
+        entry.get("description", "").lower().strip() 
+        for entry in existing_entries
+    }
+    
+    # Split message into lines for better parsing
+    lines = message.replace('•', '\n•').replace('*', '\n*').split('\n')
+    
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+            
+        # Remove leading bullet points, numbers, etc.
+        line = re.sub(r'^[\-\*•]\s*', '', line).strip()
+        line = re.sub(r'^\d+[\.\)]\s*', '', line).strip()
+        
+        if not line or len(line) < 3:
+            continue
+        
+        # Pattern: "Activity — 3.0h" or "Activity - 2h" or "Activity - 1.5 hours"
+        # Use a non-greedy match for description to handle multiple dashes
+        match = re.match(
+            r'(.+?)\s*[—–-]\s*(\d+(?:\.\d+)?)\s*h(?:ours?)?\s*$',
+            line,
+            re.IGNORECASE
+        )
+        
+        if not match:
+            # Try: "Activity for 2 hours"
+            match = re.match(
+                r'(.+?)\s+for\s+(\d+(?:\.\d+)?)\s*h(?:ours?)?\s*$',
+                line,
+                re.IGNORECASE
+            )
+        
+        if not match:
+            continue
+            
+        description = match.group(1).strip()
+        
+        # Clean up description - remove trailing dashes if there's a nested pattern
+        # e.g., "Sprint Planning - Sprint 15" should stay as is
+        
+        try:
+            hours = float(match.group(2))
+        except (ValueError, IndexError):
+            continue
+            
+        if hours <= 0 or hours > 24:
+            continue
+        
+        if not description or len(description) < 2:
+            continue
+        
+        # Check for duplicates (case-insensitive)
+        desc_lower = description.lower().strip()
+        if desc_lower in existing_descriptions:
+            logger.info(f"Skipping duplicate activity: {description}")
+            continue
+        
+        # Check for Jira reference in description (e.g., "[SCRUM-123] task name" or "SCRUM-123 task")
+        jira_ref = None
+        jira_match = re.search(r'\[?([A-Z]+-\d+)\]?', description)
+        if jira_match:
+            jira_ref = jira_match.group(1)
+            # Clean description if it starts with Jira ref
+            description = re.sub(r'^\[?' + re.escape(jira_ref) + r'\]?\s*', '', description).strip()
+        
+        # Skip if description is now empty after cleaning
+        if not description:
+            description = jira_ref if jira_ref else "Activity"
+        
+        activities.append({
+            "entry_date": today_str,
+            "jira_ref": jira_ref,
+            "description": description[:500],
+            "hours": round(hours, 2),
+            "source": "ai_suggested",
+        })
+        
+        # Add to existing descriptions to prevent duplicates in same batch
+        existing_descriptions.add(desc_lower)
+    
+    return activities
 
 
 def _parse_reasoning_response(response_text: str) -> dict:
@@ -186,6 +305,46 @@ async def reasoning_node(state: AgentState) -> dict:
 
     try:
         settings = get_settings()
+        message = state.get("message", "")
+        context = state.get("context", {})
+        existing_entries = context.get("timesheet_entries", [])
+        
+        # For create_entry intent, first try to parse activities directly from message
+        # This handles cases like "I have completed: • Meeting A — 2h • Task B — 1h"
+        if is_write and intent == "create_entry":
+            direct_activities = _parse_activities_from_message(message, existing_entries)
+            if direct_activities:
+                # Found activities in message, create entries directly
+                total_hours = sum(a.get("hours", 0) for a in direct_activities)
+                entry_count = len(direct_activities)
+                
+                response_lines = [
+                    f"I found {entry_count} {'activity' if entry_count == 1 else 'activities'} "
+                    f"totaling {total_hours}h. Here's what I'll log:\n"
+                ]
+                for entry in direct_activities:
+                    jira_ref = entry.get("jira_ref")
+                    desc = entry.get("description", "Activity")
+                    hours = entry.get("hours", 0)
+                    if jira_ref:
+                        response_lines.append(f"• [{jira_ref}] {desc} — {hours}h")
+                    else:
+                        response_lines.append(f"• {desc} — {hours}h")
+                
+                logger.info(
+                    "Parsed %d activities directly from user message for user=%s",
+                    entry_count,
+                    state.get("user_id", "")
+                )
+                
+                return {
+                    "confirmation_required": True,
+                    "draft_entries": direct_activities,
+                    "response": "\n".join(response_lines),
+                    "follow_up_count": 0,
+                    "missing_params": [],
+                }
+        
         llm = ChatGroq(
             api_key=settings.groq_api_key,
             model_name=settings.groq_model,

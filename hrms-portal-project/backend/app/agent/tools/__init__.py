@@ -16,6 +16,7 @@ Available tools:
 - get_jira_tickets: Retrieve assigned Jira tickets
 - retrieve_timesheet: Retrieve existing timesheet entries
 - retrieve_chat_history: Retrieve conversation history for context
+- retrieve_kpi_data: Retrieve KPI/KRA progress for the current quarter
 - update_timesheet: Create or update a timesheet entry (requires confirmation)
 - store_audit_log: Store an audit log entry for compliance
 """
@@ -23,6 +24,7 @@ Available tools:
 from app.agent.tools.get_calendar_events import get_calendar_events
 from app.agent.tools.get_jira_tickets import get_jira_tickets
 from app.agent.tools.retrieve_chat_history import retrieve_chat_history
+from app.agent.tools.retrieve_kpi_data import retrieve_kpi_data
 from app.agent.tools.retrieve_timesheet import retrieve_timesheet
 from app.agent.tools.store_audit_log import store_audit_log
 from app.agent.tools.update_timesheet import update_timesheet
@@ -31,6 +33,7 @@ __all__ = [
     "get_calendar_events",
     "get_jira_tickets",
     "retrieve_chat_history",
+    "retrieve_kpi_data",
     "retrieve_timesheet",
     "store_audit_log",
     "update_timesheet",

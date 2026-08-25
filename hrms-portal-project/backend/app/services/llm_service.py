@@ -25,6 +25,9 @@ CURRENT TASKS FOR THIS USER (from their Jira, Calendar, and manually added items
 ALREADY LOGGED IN TIMESHEET TODAY:
 {timesheet_json}
 
+KPI/KRA PROGRESS (Quarterly Performance Goals):
+{kpi_json}
+
 CONVERSATION HISTORY (recent messages):
 {history}
 
@@ -66,6 +69,25 @@ GREETING:
 
   How can I help you today?"
 - No actions needed for a greeting.
+
+KPI/KRA AWARENESS:
+- ONLY show KPI information when the user EXPLICITLY asks about KPIs, KRAs, performance goals, quarterly objectives, or uses words like "KPI", "KRA", "goals", "performance", "quarterly targets".
+- DO NOT proactively show KPI status on greetings or general questions.
+- DO NOT include KPI information when user asks "what do I have to do" or "what's my status" — those are about TASKS, not KPIs.
+- When user asks specifically about KPIs → show their KPI progress from the KPI/KRA PROGRESS section.
+- Format KPI status like:
+  **KPI Progress ({{quarter_name}}):**
+  • Completed: X/{{total}} KPIs ({{progress}}%)
+  • Mandatory: X/{{mandatory_total}} completed
+  • Days remaining: {{days_remaining}}
+  
+  **Pending Mandatory KPIs:**
+  • KPI title 1
+  • KPI title 2
+  
+  **Pending Optional KPIs:**
+  • KPI title 3
+- If status is "At Risk" or "Behind" AND user asks about KPIs → add a warning: "⚠️ You have pending mandatory KPIs with limited time remaining. Please prioritize completing them."
 
 UTILISATION AWARENESS:
 - When showing tasks or timesheet status, ALWAYS calculate and mention utilisation:
@@ -178,7 +200,64 @@ def _format_timesheet_for_prompt(entries: list[dict]) -> str:
     return "\n".join(lines)
 
 
-async def call_llm(message: str, tasks: list[dict], history: list[dict], timesheet_entries: list[dict] | None = None) -> dict:
+def _format_kpi_for_prompt(kpi_data: dict) -> str:
+    """Format KPI/KRA progress data for the LLM prompt.
+    
+    Args:
+        kpi_data: Dictionary containing KPI progress from retrieve_kpi_data().
+        
+    Returns:
+        Formatted string for inclusion in the system prompt.
+    """
+    if not kpi_data or not kpi_data.get("has_active_quarter"):
+        return "No active KPI quarter or KPI data unavailable."
+    
+    if kpi_data.get("error"):
+        return f"KPI data unavailable: {kpi_data['error']}"
+    
+    lines = []
+    
+    # Quarter info
+    quarter_name = kpi_data.get("quarter_name", "Current Quarter")
+    lines.append(f"Quarter: {quarter_name}")
+    lines.append(f"Deadline: {kpi_data.get('deadline', 'N/A')}")
+    lines.append(f"Days remaining: {kpi_data.get('days_remaining', 0)}")
+    lines.append("")
+    
+    # Progress summary
+    total = kpi_data.get("total_kpis", 0)
+    completed = kpi_data.get("completed_kpis", 0)
+    progress = kpi_data.get("progress_percentage", 0)
+    status = kpi_data.get("status", "Unknown")
+    lines.append(f"Overall Progress: {completed}/{total} KPIs completed ({progress}%)")
+    lines.append(f"Status: {status}")
+    lines.append("")
+    
+    # Mandatory KPIs
+    mandatory_total = kpi_data.get("mandatory_total", 0)
+    mandatory_completed = kpi_data.get("mandatory_completed", 0)
+    mandatory_pending = mandatory_total - mandatory_completed
+    lines.append(f"Mandatory KPIs: {mandatory_completed}/{mandatory_total} completed")
+    
+    if mandatory_pending > 0:
+        lines.append(f"⚠️ {mandatory_pending} MANDATORY KPI(s) PENDING:")
+        for kpi_title in kpi_data.get("incomplete_mandatory", []):
+            lines.append(f"  • {kpi_title}")
+    lines.append("")
+    
+    # Optional KPIs
+    incomplete_optional = kpi_data.get("incomplete_optional", [])
+    if incomplete_optional:
+        lines.append(f"Optional KPIs pending ({len(incomplete_optional)}):")
+        for kpi_title in incomplete_optional:
+            lines.append(f"  • {kpi_title}")
+    else:
+        lines.append("All optional KPIs completed.")
+    
+    return "\n".join(lines)
+
+
+async def call_llm(message: str, tasks: list[dict], history: list[dict], timesheet_entries: list[dict] | None = None, kpi_data: dict | None = None) -> dict:
     """Call the Groq LLM with structured prompt and parse JSON response.
 
     Args:
@@ -186,6 +265,7 @@ async def call_llm(message: str, tasks: list[dict], history: list[dict], timeshe
         tasks: List of task dicts from todo_tasks (via to_dict()).
         history: List of conversation history dicts [{role, content}].
         timesheet_entries: List of today's timesheet entries already logged.
+        kpi_data: Dict containing KPI/KRA progress data for the user.
 
     Returns:
         Parsed dict with 'acknowledgment' and 'actions' keys.
@@ -196,18 +276,20 @@ async def call_llm(message: str, tasks: list[dict], history: list[dict], timeshe
         api_key=settings.groq_api_key,
         model_name=settings.groq_model,
         temperature=0.1,
-        max_tokens=1024,
+        max_tokens=2048,
     )
 
     # Build the system prompt with task context
     tasks_text = _format_tasks_for_prompt(tasks)
     history_text = _format_history_for_prompt(history)
     timesheet_text = _format_timesheet_for_prompt(timesheet_entries or [])
+    kpi_text = _format_kpi_for_prompt(kpi_data or {})
 
     system_content = SYSTEM_PROMPT.format(
         tasks_json=tasks_text,
         history=history_text,
         timesheet_json=timesheet_text,
+        kpi_json=kpi_text,
     )
 
     messages = [
@@ -263,7 +345,29 @@ def _parse_llm_response(text: str) -> dict:
         return result
     except (json.JSONDecodeError, ValueError) as e:
         logger.warning("Failed to parse LLM JSON response: %s. Raw text: %s", e, text[:200])
-        # Fallback: treat the whole text as the acknowledgment
+        
+        # Try to extract acknowledgment from truncated/malformed JSON
+        # Look for pattern: {"acknowledgment": "..."
+        ack_match = re.search(r'"acknowledgment"\s*:\s*"([^"]*(?:\\.[^"]*)*)', text)
+        if ack_match:
+            # Found acknowledgment value, unescape it
+            ack_text = ack_match.group(1)
+            # Handle escaped characters
+            ack_text = ack_text.replace('\\"', '"').replace('\\n', '\n').replace('\\\\', '\\')
+            logger.info("Extracted acknowledgment from malformed JSON: %s", ack_text[:100])
+            return {
+                "acknowledgment": ack_text if ack_text else "I processed your request.",
+                "actions": [],
+            }
+        
+        # Fallback: treat the whole text as the acknowledgment, but clean it
+        # Remove JSON artifacts if present
+        if text.startswith("{"):
+            # Try to extract readable content from the JSON-like text
+            text = re.sub(r'^[{\s]*"acknowledgment"\s*:\s*"?', '', text)
+            text = re.sub(r'"?\s*,?\s*"actions"\s*:.*$', '', text, flags=re.DOTALL)
+            text = text.strip().strip('"')
+        
         return {
             "acknowledgment": text if text else "I processed your request.",
             "actions": [],

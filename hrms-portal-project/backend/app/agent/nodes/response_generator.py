@@ -22,6 +22,7 @@ HELP_MESSAGE = (
     "- Querying your timesheet history\n"
     "- Updating existing entries\n"
     "- Summarising your day's activities\n"
+    "- Checking your KPI and KRA progress\n"
     "- Answering general questions about timesheets"
 )
 
@@ -78,7 +79,7 @@ def _format_meetings_section(analyzed_activities: list[dict]) -> tuple[str, floa
 
     total_hours = round(sum(m.get("hours", 0.0) for m in meetings), 1)
 
-    lines = [f"📅 **Meetings** ({total_hours}h total):"]
+    lines = [f"**Meetings** ({total_hours}h total):"]
     for meeting in meetings:
         desc = meeting.get("description", "Meeting")
         hours = meeting.get("hours", 0.0)
@@ -106,7 +107,7 @@ def _format_development_section(analyzed_activities: list[dict]) -> tuple[str, f
 
     total_hours = round(sum(d.get("hours", 0.0) for d in dev_activities), 1)
 
-    lines = [f"🎫 **Development** ({total_hours}h total):"]
+    lines = [f"**Development** ({total_hours}h total):"]
     for activity in dev_activities:
         desc = activity.get("description", "Development task")
         hours = activity.get("hours", 0.0)
@@ -117,6 +118,63 @@ def _format_development_section(analyzed_activities: list[dict]) -> tuple[str, f
             lines.append(f"• {desc} — {hours}h")
 
     return "\n".join(lines), total_hours
+
+
+def _format_kpi_reminder(state: AgentState) -> str:
+    """Format a KPI/KRA reminder section if there are incomplete KPIs.
+
+    Args:
+        state: The current AgentState with context containing kpi_data.
+
+    Returns:
+        Formatted KPI reminder string, or empty string if no KPIs to remind about.
+    """
+    context = state.get("context") or {}
+    kpi_data = context.get("kpi_data") or state.get("kpi_data") or {}
+
+    if not kpi_data.get("has_active_quarter"):
+        return ""
+
+    incomplete_mandatory = kpi_data.get("incomplete_mandatory", [])
+    incomplete_optional = kpi_data.get("incomplete_optional", [])
+    days_remaining = kpi_data.get("days_remaining", 0)
+    quarter_name = kpi_data.get("quarter_name", "")
+    progress = kpi_data.get("progress_percentage", 0)
+    status = kpi_data.get("status", "")
+
+    # Only show reminder if there are incomplete KPIs
+    if not incomplete_mandatory and not incomplete_optional:
+        return ""
+
+    lines = []
+    lines.append("")
+    lines.append("**KPI/KRA Reminder** ({} - {} days remaining):".format(quarter_name, days_remaining))
+
+    if incomplete_mandatory:
+        lines.append("")
+        lines.append("Required KPIs pending:")
+        for kpi in incomplete_mandatory[:3]:  # Show up to 3 mandatory
+            lines.append(f"  • {kpi}")
+        if len(incomplete_mandatory) > 3:
+            lines.append(f"  • ... and {len(incomplete_mandatory) - 3} more")
+
+    if incomplete_optional and len(incomplete_mandatory) < 3:
+        lines.append("")
+        lines.append("Optional KPIs pending:")
+        for kpi in incomplete_optional[:2]:  # Show up to 2 optional
+            lines.append(f"  • {kpi}")
+        if len(incomplete_optional) > 2:
+            lines.append(f"  • ... and {len(incomplete_optional) - 2} more")
+
+    lines.append("")
+    lines.append(f"Progress: {progress}% complete ({status})")
+
+    # Add urgency message if at risk
+    if status in ("At Risk", "Behind") and incomplete_mandatory:
+        lines.append("")
+        lines.append("Action needed: Complete your mandatory KPIs before the quarter ends.")
+
+    return "\n".join(lines)
 
 
 def _format_summary_line(
@@ -136,7 +194,7 @@ def _format_summary_line(
     """
     total_identified = round(total_meeting_hours + total_dev_hours, 1)
     remaining = round(max(remaining_hours, 0.0), 1)
-    return f"📊 **Total: {total_identified}h identified** | Remaining: {remaining}h"
+    return f"**Total: {total_identified}h identified** | Remaining: {remaining}h"
 
 
 def _build_adaptive_card(
@@ -178,7 +236,7 @@ def _build_adaptive_card(
     if meetings:
         body.append({
             "type": "TextBlock",
-            "text": f"📅 Meetings ({total_meeting_hours}h total)",
+            "text": f"Meetings ({total_meeting_hours}h total)",
             "weight": "Bolder",
             "spacing": "Medium",
         })
@@ -199,7 +257,7 @@ def _build_adaptive_card(
     if dev_activities:
         body.append({
             "type": "TextBlock",
-            "text": f"🎫 Development ({total_dev_hours}h total)",
+            "text": f"Development ({total_dev_hours}h total)",
             "weight": "Bolder",
             "spacing": "Medium",
         })
@@ -217,7 +275,7 @@ def _build_adaptive_card(
     # Summary
     body.append({
         "type": "TextBlock",
-        "text": f"📊 Total: {total_hours}h",
+        "text": f"Total: {total_hours}h",
         "weight": "Bolder",
         "spacing": "Medium",
     })
@@ -228,10 +286,10 @@ def _build_adaptive_card(
         "version": "1.4",
         "body": body,
         "actions": [
-            {"type": "Action.Submit", "title": "✅ Approve", "data": {"action": "approve"}},
-            {"type": "Action.Submit", "title": "✏️ Edit", "data": {"action": "edit"}},
-            {"type": "Action.Submit", "title": "❌ Reject", "data": {"action": "reject"}},
-            {"type": "Action.Submit", "title": "🚫 Cancel", "data": {"action": "cancel"}},
+            {"type": "Action.Submit", "title": "Approve", "data": {"action": "approve"}},
+            {"type": "Action.Submit", "title": "Edit", "data": {"action": "edit"}},
+            {"type": "Action.Submit", "title": "Reject", "data": {"action": "reject"}},
+            {"type": "Action.Submit", "title": "Cancel", "data": {"action": "cancel"}},
         ],
     }
 
@@ -243,8 +301,8 @@ def _generate_autonomous_response(state: AgentState) -> dict | None:
 
     This function handles the response format when the autonomous pipeline
     has produced analyzed_activities. It formats meetings, development work,
-    a summary line, personalizes with the user's name, and generates an
-    Adaptive Card when the timesheet is complete.
+    a summary line, personalizes with the user's name, includes KPI reminders,
+    and generates an Adaptive Card when the timesheet is complete.
 
     Args:
         state: The current AgentState with autonomous pipeline fields populated.
@@ -276,6 +334,9 @@ def _generate_autonomous_response(state: AgentState) -> dict | None:
     # Summary line (Requirement 5.4)
     summary_line = _format_summary_line(total_meeting_hours, total_dev_hours, remaining_hours)
 
+    # KPI reminder section
+    kpi_reminder = _format_kpi_reminder(state)
+
     # Build full response text
     parts = []
 
@@ -306,6 +367,10 @@ def _generate_autonomous_response(state: AgentState) -> dict | None:
             f"I found {total_identified}h of activity. There are still "
             f"{remaining}h unaccounted for. What did you work on during that time?"
         )
+
+    # Add KPI reminder at the end
+    if kpi_reminder:
+        parts.append(kpi_reminder)
 
     response_text = "\n".join(parts)
 

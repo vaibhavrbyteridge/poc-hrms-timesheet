@@ -14,7 +14,7 @@ class AgentState(TypedDict):
         user_id: Authenticated user's identifier.
         message: The user's natural language input message.
         intent: Classified intent from the intent classification node.
-        context: Retrieved external data (calendar events, Jira tickets, etc.).
+        context: Retrieved external data (calendar events, Jira tickets, KPI data, etc.).
         conversation_history: Recent conversation messages for context.
         draft_entries: AI-suggested timesheet entries awaiting confirmation.
         confirmation_required: Whether the operation needs user confirmation.
@@ -42,6 +42,9 @@ class AgentState(TypedDict):
         adaptive_card_payload: Adaptive Card JSON payload for Teams approval UI.
         user_preferences: Cached user preferences from agent memory.
         follow_up_activities: Activities parsed from user follow-up responses.
+        
+        # KPI/KRA fields
+        kpi_data: KPI progress data including incomplete KPIs and reminders.
     """
 
     user_id: str
@@ -85,3 +88,6 @@ class AgentState(TypedDict):
     adaptive_card_payload: dict | None
     user_preferences: dict | None
     follow_up_activities: list[dict]
+    
+    # KPI/KRA fields
+    kpi_data: dict | None

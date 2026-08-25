@@ -81,11 +81,13 @@ class TestAgentState:
             "adaptive_card_payload",
             "user_preferences",
             "follow_up_activities",
+            # KPI data field
+            "kpi_data",
         }
         assert set(AgentState.__annotations__.keys()) == expected_fields
 
     def test_state_field_count(self):
-        assert len(AgentState.__annotations__) == 29
+        assert len(AgentState.__annotations__) == 30
 
 
 class TestRoutingFunctions:

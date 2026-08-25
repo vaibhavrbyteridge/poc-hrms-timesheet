@@ -15,7 +15,7 @@ class TimesheetCreate(BaseModel):
     jira_ref: str = Field(max_length=16)
     description: str = Field(min_length=1, max_length=500)
     hours: float = Field(ge=0.25, le=24.00)
-    source: Literal["web", "teams", "ai_suggested", "ai_agent"]
+    source: Literal["jira", "kpi_kra", "user_input", "teams_call", "calendar"]
 
     @field_validator("jira_ref")
     @classmethod

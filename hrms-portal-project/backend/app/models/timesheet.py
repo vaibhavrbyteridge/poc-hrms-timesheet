@@ -27,7 +27,7 @@ class TimesheetEntry(Base):
         default="draft",
     )
     source = Column(
-        Enum("web", "teams", "ai_suggested", "ai_agent", name="entry_source"),
+        Enum("jira", "kpi_kra", "user_input", "teams_call", "calendar", name="entry_source"),
         nullable=False,
     )
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

@@ -26,7 +26,7 @@ class ToDoTask(Base):
     user_id = Column(GUID(), ForeignKey("users.id"), nullable=False, index=True)
 
     # Identity & deduplication
-    source = Column(String(20), nullable=False)  # 'jira', 'calendar', 'teams', 'manual'
+    source = Column(String(20), nullable=False)  # 'jira', 'calendar', 'teams_call', 'user_input', 'kpi_kra'
     external_id = Column(String(100))  # Jira ticket ID, calendar event ID, etc.
 
     # Task details

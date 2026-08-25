@@ -142,7 +142,7 @@ class ActionExecutor:
 
         new_task = ToDoTask(
             user_id=self.user_id,
-            source="manual",
+            source="user_input",
             external_id=external_id,
             title=title,
             description=title,
@@ -388,13 +388,26 @@ class ActionExecutor:
 
             description = task.title[:500] or "Activity"
 
+            # Map task source to timesheet source
+            task_source = task.source or "user_input"
+            source_mapping = {
+                "jira": "jira",
+                "calendar": "calendar",
+                "teams": "teams_call",
+                "teams_call": "teams_call",
+                "manual": "user_input",
+                "user_input": "user_input",
+                "kpi_kra": "kpi_kra",
+            }
+            timesheet_source = source_mapping.get(task_source, "user_input")
+
             try:
                 ts_entry = TimesheetCreate(
                     entry_date=date.today(),
                     jira_ref=jira_ref,
                     description=description,
                     hours=hours,
-                    source="ai_agent",
+                    source=timesheet_source,
                 )
                 await timesheet_service.create_entry(user_id=self.user_id, entry=ts_entry)
 
@@ -501,13 +514,26 @@ class ActionExecutor:
 
             description = task.title[:500] or "Activity"
 
+            # Map task source to timesheet source
+            task_source = task.source or "user_input"
+            source_mapping = {
+                "jira": "jira",
+                "calendar": "calendar",
+                "teams": "teams_call",
+                "teams_call": "teams_call",
+                "manual": "user_input",
+                "user_input": "user_input",
+                "kpi_kra": "kpi_kra",
+            }
+            timesheet_source = source_mapping.get(task_source, "user_input")
+
             try:
                 entry = TimesheetCreate(
                     entry_date=today,
                     jira_ref=jira_ref,
                     description=description,
                     hours=hours,
-                    source="ai_agent",
+                    source=timesheet_source,
                 )
                 await timesheet_service.create_entry(user_id=self.user_id, entry=entry)
                 task.logged_to_timesheet = True

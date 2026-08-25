@@ -104,7 +104,7 @@ def _build_entry_from_event(event: dict) -> dict:
         "jira_ref": None,
         "description": description[:500],  # Cap at 500 chars per requirement
         "hours": hours,
-        "source": "ai_suggested",
+        "source": "calendar",
     }
 
 
@@ -142,7 +142,7 @@ def _build_entry_from_ticket(ticket: dict) -> dict:
         "jira_ref": ticket_id if ticket_id else None,
         "description": description,
         "hours": hours,
-        "source": "ai_suggested",
+        "source": "jira",
     }
 
 
@@ -342,7 +342,7 @@ def generate_day_suggestions(state: AgentState) -> dict:
 
     total_hours = sum(e.get("hours", 0) for e in entries)
 
-    response_lines.append("📅 **Your schedule for today:**\n")
+    response_lines.append("**Your schedule for today:**\n")
 
     if meeting_entries:
         for entry in meeting_entries:
@@ -356,7 +356,7 @@ def generate_day_suggestions(state: AgentState) -> dict:
 
     # Jira section
     if jira_entries:
-        response_lines.append("🎫 **Pending Jira tickets:**\n")
+        response_lines.append("**Pending Jira tickets:**\n")
         for entry in jira_entries:
             ref = entry.get("jira_ref", "")
             desc = entry.get("description", "")
@@ -365,7 +365,7 @@ def generate_day_suggestions(state: AgentState) -> dict:
             response_lines.append(f"• [{ref}] {desc} (Sprint: {project}, Status: {status})")
         response_lines.append("")
 
-    response_lines.append(f"📊 **Total estimated hours:** {total_hours}h")
+    response_lines.append(f"**Total estimated hours:** {total_hours}h")
     response_lines.append("\nI've automatically logged these as timesheet entries for today. Let me know if you need any changes!")
 
     logger.info(

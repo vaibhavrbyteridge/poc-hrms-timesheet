@@ -240,7 +240,7 @@ class TaskSyncService:
                 meeting_id = meeting.get("id", "") or f"teams-{meeting_name}-{start_time_str}"
 
                 tasks.append({
-                    "source": "teams",
+                    "source": "teams_call",
                     "external_id": meeting_id,
                     "title": meeting_name,
                     "description": f"Teams meeting: {meeting_name}",

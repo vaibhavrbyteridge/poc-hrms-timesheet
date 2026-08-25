@@ -262,3 +262,138 @@ export interface KPIDefinitionCreate {
   is_mandatory: boolean;
   order_index: number;
 }
+
+// ============================================================================
+// Performance Dashboard Types
+// ============================================================================
+
+/** Score breakdown for performance */
+export interface ScoreBreakdown {
+  timesheet_compliance: number;
+  jira_completion: number;
+  kpi_progress: number;
+  work_consistency: number;
+  manager_rating: number;
+  total: number;
+}
+
+/** Weekly trend data point */
+export interface WeeklyTrendItem {
+  week_start: string;
+  week_label: string;
+  hours: number;
+  target: number;
+}
+
+/** Work utilization metrics */
+export interface WorkUtilization {
+  total_hours_logged: number;
+  expected_hours: number;
+  average_hours_per_day: number;
+  days_worked: number;
+  underutilized_days: number;
+  overworked_days: number;
+  workload_status: "Healthy" | "Underutilised" | "Overloaded";
+  weekly_trend: WeeklyTrendItem[];
+  monthly_trend: WeeklyTrendItem[];
+}
+
+/** Jira progress metrics */
+export interface JiraProgress {
+  tasks_assigned: number;
+  tasks_completed: number;
+  completion_rate: number;
+  story_points_total: number;
+  story_points_completed: number;
+  status: "On Track" | "At Risk" | "Behind";
+  ai_recommendation: string | null;
+}
+
+/** KPI progress metrics */
+export interface KPIProgressMetrics {
+  total_kpis: number;
+  completed_kpis: number;
+  mandatory_total: number;
+  mandatory_completed: number;
+  progress_percentage: number;
+  days_remaining: number;
+  deadline: string | null;
+  status: "On Track" | "At Risk" | "Overdue";
+  ai_recommendation: string | null;
+}
+
+/** Combined progress (Jira + KPI) */
+export interface CombinedProgress {
+  jira: JiraProgress;
+  kpi: KPIProgressMetrics;
+  overall_status: string;
+  ai_recommendations: string[];
+}
+
+/** AI feedback */
+export interface AIFeedback {
+  summary: string;
+  strengths: string[];
+  areas_for_attention: string[];
+  upcoming_risks: string[];
+  recommended_actions: string[];
+}
+
+/** Next action item */
+export interface NextAction {
+  priority: number;
+  category: "jira" | "timesheet" | "kpi" | "workload";
+  title: string;
+  description: string;
+  urgency: "low" | "medium" | "high" | "critical";
+  due_info: string | null;
+}
+
+/** Complete performance dashboard */
+export interface PerformanceDashboard {
+  overall_score: number;
+  score_breakdown: ScoreBreakdown;
+  work_utilization: WorkUtilization;
+  combined_progress: CombinedProgress;
+  ai_feedback: AIFeedback;
+  next_actions: NextAction[];
+  period: string;
+  generated_at: string;
+}
+
+
+// ============================================================================
+// Time Utilization Types
+// ============================================================================
+
+/** Time utilization by source item for pie chart */
+export interface TimeUtilizationBySourceItem {
+  source: string;
+  source_label: string;
+  hours: number;
+  percentage: number;
+  color: string;
+  entry_count: number;
+}
+
+/** Time utilization by source response */
+export interface TimeUtilizationBySource {
+  total_hours: number;
+  breakdown: TimeUtilizationBySourceItem[];
+  period: string;
+  start_date: string;
+  end_date: string;
+}
+
+
+// ============================================================================
+// AI Feedback Generation Types
+// ============================================================================
+
+/** Generate AI feedback response */
+export interface GenerateAIFeedbackResponse {
+  ai_feedback: AIFeedback;
+  next_actions: NextAction[];
+  generated_at: string;
+  is_ai_generated: boolean;
+}

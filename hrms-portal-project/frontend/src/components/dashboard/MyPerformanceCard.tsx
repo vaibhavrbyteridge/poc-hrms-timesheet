@@ -3,25 +3,40 @@
 import { useCallback } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import type { PaginatedResult, TimesheetEntry } from "@/lib/types";
+import type { PerformanceDashboard } from "@/lib/types";
 import { DashboardSection } from "./DashboardSection";
 
 interface PerformanceStats {
+  overallScore: number;
   totalHoursThisMonth: number;
-  totalEntriesThisMonth: number;
-  averageHoursPerDay: number;
-  topProject: string | null;
+  expectedHours: number;
+  workloadStatus: string;
+  pendingActions: number;
+  jiraCompletionRate: number;
+  kpiProgress: number;
 }
 
-function getCurrentMonthRange(): { start: string; end: string } {
-  const now = new Date();
-  const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+function getScoreColor(score: number): string {
+  if (score >= 80) return "text-green-600";
+  if (score >= 60) return "text-blue-600";
+  if (score >= 40) return "text-yellow-600";
+  return "text-red-600";
+}
 
-  return {
-    start: firstDay.toISOString().split("T")[0],
-    end: lastDay.toISOString().split("T")[0],
-  };
+function getScoreLabel(score: number): string {
+  if (score >= 80) return "Excellent";
+  if (score >= 60) return "Good";
+  if (score >= 40) return "Needs Attention";
+  return "At Risk";
+}
+
+function getWorkloadBadge(status: string): string {
+  switch (status) {
+    case "Healthy": return "bg-green-100 text-green-700";
+    case "Underutilised": return "bg-yellow-100 text-yellow-700";
+    case "Overloaded": return "bg-red-100 text-red-700";
+    default: return "bg-gray-100 text-gray-700";
+  }
 }
 
 /**
@@ -29,43 +44,30 @@ function getCurrentMonthRange(): { start: string; end: string } {
  */
 export function MyPerformanceCard() {
   const fetchPerformanceData = useCallback(async (): Promise<PerformanceStats> => {
-    const { start, end } = getCurrentMonthRange();
-    const result = await api.get<PaginatedResult<TimesheetEntry>>(
-      `/timesheets?start_date=${start}&end_date=${end}&page_size=50`
-    );
-
-    let totalHours = 0;
-    const projectCounts: Record<string, number> = {};
-    const uniqueDates = new Set<string>();
-
-    for (const entry of result.items) {
-      totalHours += entry.hours;
-      uniqueDates.add(entry.entry_date);
-
-      // Extract project from jira_ref (e.g., "HRMS-123" → "HRMS")
-      const project = entry.jira_ref.split("-")[0];
-      projectCounts[project] = (projectCounts[project] || 0) + entry.hours;
+    try {
+      const dashboard = await api.get<PerformanceDashboard>("/performance/dashboard?period=monthly");
+      
+      return {
+        overallScore: dashboard.overall_score,
+        totalHoursThisMonth: dashboard.work_utilization.total_hours_logged,
+        expectedHours: dashboard.work_utilization.expected_hours,
+        workloadStatus: dashboard.work_utilization.workload_status,
+        pendingActions: dashboard.next_actions.length,
+        jiraCompletionRate: dashboard.combined_progress.jira.completion_rate,
+        kpiProgress: dashboard.combined_progress.kpi.progress_percentage,
+      };
+    } catch {
+      // Fallback to basic stats if performance API fails
+      return {
+        overallScore: 0,
+        totalHoursThisMonth: 0,
+        expectedHours: 160,
+        workloadStatus: "Healthy",
+        pendingActions: 0,
+        jiraCompletionRate: 0,
+        kpiProgress: 0,
+      };
     }
-
-    // Find top project by hours
-    let topProject: string | null = null;
-    let maxHours = 0;
-    for (const [project, hours] of Object.entries(projectCounts)) {
-      if (hours > maxHours) {
-        maxHours = hours;
-        topProject = project;
-      }
-    }
-
-    const daysWorked = uniqueDates.size || 1;
-    const averageHoursPerDay = totalHours / daysWorked;
-
-    return {
-      totalHoursThisMonth: totalHours,
-      totalEntriesThisMonth: result.items.length,
-      averageHoursPerDay,
-      topProject,
-    };
   }, []);
 
   return (
@@ -85,44 +87,55 @@ export function MyPerformanceCard() {
       )}
       renderContent={(data) => (
         <div className="space-y-4">
-          {/* Stats grid */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wide">Hours This Month</p>
-              <p className="text-2xl font-bold text-navy-900">{data.totalHoursThisMonth.toFixed(1)}h</p>
+          {/* Overall Score Circle */}
+          <div className="flex items-center gap-4">
+            <div className={`relative w-20 h-20 rounded-full border-4 ${
+              data.overallScore >= 80 ? "border-green-500" :
+              data.overallScore >= 60 ? "border-blue-500" :
+              data.overallScore >= 40 ? "border-yellow-500" : "border-red-500"
+            } flex items-center justify-center bg-white`}>
+              <div className="text-center">
+                <span className={`text-2xl font-bold ${getScoreColor(data.overallScore)}`}>
+                  {Math.round(data.overallScore)}
+                </span>
+              </div>
             </div>
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wide">Avg Hours/Day</p>
-              <p className="text-2xl font-bold text-navy-900">{data.averageHoursPerDay.toFixed(1)}h</p>
-            </div>
-          </div>
-
-          {/* Additional info */}
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-600">
-              {data.totalEntriesThisMonth} entries logged
-            </span>
-            {data.topProject && (
-              <span className="text-gray-600">
-                Top project: <span className="font-medium text-navy-900">{data.topProject}</span>
+              <p className={`font-semibold ${getScoreColor(data.overallScore)}`}>
+                {getScoreLabel(data.overallScore)}
+              </p>
+              <p className="text-xs text-gray-500">Overall Score</p>
+              <span className={`inline-block mt-1 px-2 py-0.5 text-xs rounded-full ${getWorkloadBadge(data.workloadStatus)}`}>
+                {data.workloadStatus}
               </span>
-            )}
+            </div>
           </div>
 
-          {/* Progress bar */}
-          <div>
-            <div className="flex justify-between text-xs text-gray-500 mb-1">
-              <span>Monthly Target</span>
-              <span>{Math.min((data.totalHoursThisMonth / 160) * 100, 100).toFixed(0)}%</span>
+          {/* Quick Stats */}
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="p-2 bg-gray-50 rounded-lg">
+              <p className="text-lg font-bold text-navy-900">{data.totalHoursThisMonth.toFixed(0)}h</p>
+              <p className="text-xs text-gray-500">Hours</p>
             </div>
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div
-                className="bg-primary-600 h-2 rounded-full transition-all"
-                style={{ width: `${Math.min((data.totalHoursThisMonth / 160) * 100, 100)}%` }}
-              />
+            <div className="p-2 bg-gray-50 rounded-lg">
+              <p className="text-lg font-bold text-navy-900">{data.jiraCompletionRate.toFixed(0)}%</p>
+              <p className="text-xs text-gray-500">Jira</p>
             </div>
-            <p className="text-xs text-gray-400 mt-1">Based on 160h target</p>
+            <div className="p-2 bg-gray-50 rounded-lg">
+              <p className="text-lg font-bold text-navy-900">{data.kpiProgress.toFixed(0)}%</p>
+              <p className="text-xs text-gray-500">KPI</p>
+            </div>
           </div>
+
+          {/* Pending Actions Alert */}
+          {data.pendingActions > 0 && (
+            <div className="flex items-center gap-2 p-2 bg-yellow-50 border border-yellow-200 rounded-lg text-sm">
+              <svg className="w-4 h-4 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <span className="text-yellow-800">{data.pendingActions} action{data.pendingActions > 1 ? "s" : ""} recommended</span>
+            </div>
+          )}
 
           {/* Link to full performance page */}
           <Link
@@ -130,13 +143,17 @@ export function MyPerformanceCard() {
             className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-primary-50 to-purple-50 rounded-lg border border-primary-100 hover:border-primary-200 hover:shadow-sm transition-all group"
           >
             <div className="flex items-center gap-3">
-              <span className="text-2xl">📊</span>
+              <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center">
+                <svg className="w-5 h-5 text-primary-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                </svg>
+              </div>
               <div>
                 <p className="font-medium text-navy-900 group-hover:text-primary-700">
-                  View AI Performance Insights
+                  View Full Performance Dashboard
                 </p>
                 <p className="text-xs text-gray-500">
-                  Chat with AI to analyze your work patterns
+                  AI insights & recommendations
                 </p>
               </div>
             </div>

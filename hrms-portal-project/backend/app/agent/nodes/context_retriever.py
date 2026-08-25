@@ -9,7 +9,7 @@ Intent-to-tool mapping:
 - create_entry → retrieve_chat_history, get_jira_tickets
 - query_entries → retrieve_timesheet
 - update_entry → retrieve_timesheet, retrieve_chat_history
-- summarise_day → get_calendar_events, get_jira_tickets, retrieve_timesheet
+- summarise_day → get_calendar_events, get_jira_tickets, retrieve_timesheet, retrieve_kpi_data
 - general_question → retrieve_chat_history
 
 Requirements:
@@ -25,6 +25,7 @@ from app.agent.tools import (
     get_calendar_events,
     get_jira_tickets,
     retrieve_chat_history,
+    retrieve_kpi_data,
     retrieve_timesheet,
 )
 
@@ -62,6 +63,15 @@ async def retrieve_context_node(state: AgentState) -> dict:
         context["jira_tickets"] = await _call_get_jira_tickets(
             user_id, tool_calls
         )
+        # Also fetch calendar events to handle cases where user wants to log
+        # activities mentioned in conversation (e.g., "log the meetings I mentioned")
+        context["calendar_events"] = await _call_get_calendar_events(
+            user_id, today_str, today_str, tool_calls
+        )
+        # Fetch existing timesheet entries to avoid duplicates
+        context["timesheet_entries"] = await _call_retrieve_timesheet(
+            user_id, today_str, today_str, tool_calls
+        )
 
     elif intent == "query_entries":
         # Default to last 30 days for querying
@@ -88,6 +98,10 @@ async def retrieve_context_node(state: AgentState) -> dict:
         )
         context["timesheet_entries"] = await _call_retrieve_timesheet(
             user_id, today_str, today_str, tool_calls
+        )
+        # Include KPI progress for daily reminders
+        context["kpi_data"] = await _call_retrieve_kpi_data(
+            user_id, tool_calls
         )
 
     elif intent == "general_question":
@@ -230,3 +244,30 @@ async def _call_retrieve_timesheet(
         tool_record["error"] = str(e)
         tool_calls.append(tool_record)
         return []
+
+
+async def _call_retrieve_kpi_data(
+    user_id: str, tool_calls: list[dict]
+) -> dict:
+    """Call retrieve_kpi_data tool with error handling."""
+    tool_record = {
+        "tool": "retrieve_kpi_data",
+        "args": {"user_id": user_id},
+        "status": "pending",
+    }
+    try:
+        result = await retrieve_kpi_data(user_id)
+        tool_record["status"] = "success"
+        tool_record["has_data"] = result.get("has_active_quarter", False)
+        tool_calls.append(tool_record)
+        return result if isinstance(result, dict) else {}
+    except Exception as e:
+        logger.warning(
+            "Failed to retrieve KPI data for user=%s: %s",
+            user_id,
+            str(e),
+        )
+        tool_record["status"] = "failed"
+        tool_record["error"] = str(e)
+        tool_calls.append(tool_record)
+        return {}

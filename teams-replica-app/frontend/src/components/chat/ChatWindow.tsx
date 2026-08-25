@@ -19,6 +19,22 @@ interface ChatWindowProps {
   conversationId?: string
 }
 
+/**
+ * Parse a timestamp string and ensure it's treated as UTC.
+ * Handles formats: "2026-08-19T15:18:00Z", "2026-08-19T15:18:00", "2026-08-19T15:18:00.000"
+ */
+function parseTimestamp(timestamp: string): Date {
+  if (!timestamp) return new Date()
+  
+  // If already has timezone indicator, parse directly
+  if (timestamp.endsWith('Z') || timestamp.includes('+') || timestamp.includes('-')) {
+    return new Date(timestamp)
+  }
+  
+  // Otherwise, append Z to treat as UTC
+  return new Date(timestamp + 'Z')
+}
+
 export default function ChatWindow({ messages, currentUserId, conversationId }: ChatWindowProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
@@ -90,7 +106,7 @@ export default function ChatWindow({ messages, currentUserId, conversationId }: 
               {/* Timestamp */}
               <p className={`text-[10px] text-teams-text-secondary mt-1 ${isOwn ? 'text-right mr-1' : 'ml-1'}`}>
                 {message.created_at &&
-                  formatDistanceToNow(new Date(message.created_at), { addSuffix: true })}
+                  formatDistanceToNow(parseTimestamp(message.created_at), { addSuffix: true })}
                 {message.message_type === 'bot_response' && ' · Bot'}
                 {isFollowUp && ' · Follow-up'}
               </p>

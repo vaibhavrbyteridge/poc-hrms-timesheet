@@ -6,7 +6,7 @@ entries for retry on failure.
 
 Requirements:
 - 7.1: Persist all timesheet entries to the HRMS database upon user approval
-- 7.2: Store each entry with source marked as "ai_agent"
+- 7.2: Store each entry with original source (jira, calendar, teams_call, user_input, kpi_kra)
 - 7.3: Send confirmation with entry count and total hours on success
 - 7.4: On failure, inform user, retain entries in memory, offer retry
 """
@@ -25,7 +25,7 @@ async def submission_agent_node(state: AgentState) -> dict:
 
     This node:
     1. Reads approved_entries from state
-    2. Sets source="ai_agent" on each entry before persisting
+    2. Preserves the original source (jira, calendar, etc.) on each entry
     3. Calls update_timesheet for each entry
     4. On success: generates confirmation with entry count and total hours
     5. On failure: retains entries, informs user, offers retry
@@ -62,8 +62,23 @@ async def submission_agent_node(state: AgentState) -> dict:
     failed: list[dict] = []
 
     for entry in approved_entries:
-        # Ensure source is set to "ai_agent" for all entries (Requirement 7.2)
-        entry_to_persist = {**entry, "source": "ai_agent"}
+        # Preserve the original source from where the entry came (jira, calendar, etc.)
+        # Map old source values to new standardized values
+        original_source = entry.get("source", "user_input")
+        source_mapping = {
+            "jira": "jira",
+            "calendar": "calendar",
+            "teams": "teams_call",
+            "teams_call": "teams_call",
+            "manual": "user_input",
+            "user_input": "user_input",
+            "kpi_kra": "kpi_kra",
+            "ai_suggested": "user_input",  # Legacy value
+            "ai_agent": "user_input",  # Legacy value
+            "web": "user_input",  # Legacy value
+        }
+        mapped_source = source_mapping.get(original_source, "user_input")
+        entry_to_persist = {**entry, "source": mapped_source}
 
         try:
             result = await update_timesheet.ainvoke(

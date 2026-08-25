@@ -65,11 +65,23 @@ async def _persist_timesheet_entry(user_id: str, entry: dict) -> dict:
     if isinstance(entry_date, str):
         entry_date = date_type.fromisoformat(entry_date)
 
-    # Default source to ai_agent if not specified
-    source = entry.get("source", "ai_agent")
-    # Normalize source values
-    if source not in ("web", "teams", "ai_suggested", "ai_agent"):
-        source = "ai_agent"
+    # Default source to user_input if not specified
+    source = entry.get("source", "user_input")
+    # Normalize source values to valid timesheet sources
+    valid_sources = ("jira", "kpi_kra", "user_input", "teams_call", "calendar")
+    source_mapping = {
+        "jira": "jira",
+        "calendar": "calendar",
+        "teams": "teams_call",
+        "teams_call": "teams_call",
+        "manual": "user_input",
+        "user_input": "user_input",
+        "kpi_kra": "kpi_kra",
+        "web": "user_input",
+        "ai_agent": "user_input",
+        "ai_suggested": "user_input",
+    }
+    source = source_mapping.get(source, "user_input")
 
     # Build jira_ref - use a default if not provided
     jira_ref = entry.get("jira_ref") or "GEN-1"

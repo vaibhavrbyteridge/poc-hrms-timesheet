@@ -393,7 +393,7 @@ def _categorize_teams_activities(
 
         results.append(
             AnalyzedActivity(
-                source="teams",
+                source="teams_call",
                 category="meeting",
                 description=meeting_name,
                 hours=hours,
@@ -866,7 +866,7 @@ async def parse_follow_up_response(
 
         follow_up_activities.append(
             AnalyzedActivity(
-                source="manual",
+                source="user_input",
                 category="manual_activity",
                 description=desc,
                 hours=round(hours, 2),

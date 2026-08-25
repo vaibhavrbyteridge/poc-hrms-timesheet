@@ -6,10 +6,10 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 
 const navLinks = [
-  { href: "/", label: "Dashboard", icon: "📊" },
-  { href: "/timesheets", label: "Timesheets", icon: "📝" },
-  { href: "/performance", label: "My Performance", icon: "📈" },
-  { href: "/admin", label: "Admin", icon: "⚙️" },
+  { href: "/", label: "Dashboard" },
+  { href: "/timesheets", label: "Timesheets" },
+  { href: "/performance", label: "My Performance" },
+  { href: "/admin", label: "Admin" },
 ];
 
 export function Navigation() {
@@ -67,7 +67,6 @@ export function Navigation() {
                   `}
                   aria-current={isActive ? "page" : undefined}
                 >
-                  <span aria-hidden="true">{link.icon}</span>
                   {link.label}
                 </Link>
               );
@@ -87,7 +86,6 @@ export function Navigation() {
               aria-label="Sign out"
               type="button"
             >
-              <span aria-hidden="true">🚪</span>
               <span className="hidden md:inline">Sign Out</span>
             </button>
 
@@ -142,7 +140,6 @@ export function Navigation() {
                   `}
                   aria-current={isActive ? "page" : undefined}
                 >
-                  <span aria-hidden="true">{link.icon}</span>
                   {link.label}
                 </Link>
               );
@@ -159,7 +156,6 @@ export function Navigation() {
               type="button"
               role="menuitem"
             >
-              <span aria-hidden="true">🚪</span>
               Sign Out
             </button>
           </div>

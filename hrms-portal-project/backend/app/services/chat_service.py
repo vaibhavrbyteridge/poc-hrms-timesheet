@@ -64,6 +64,9 @@ class ChatService:
         # 3b. Load today's timesheet entries (so AI knows what's already logged)
         timesheet_entries = await self._load_timesheet_entries(user_id)
 
+        # 3c. Load KPI progress data
+        kpi_data = await self._load_kpi_data(user_id)
+
         # 4. Load conversation history (last 5)
         history = await self.get_history(user_id, limit=5)
         conversation_history = [
@@ -73,8 +76,9 @@ class ChatService:
 
         # 5. Call LLM
         try:
-            logger.info("Calling LLM with %d tasks, %d timesheet entries, %d history messages", len(tasks), len(timesheet_entries), len(conversation_history))
-            llm_response = await call_llm(message, tasks, conversation_history, timesheet_entries)
+            logger.info("Calling LLM with %d tasks, %d timesheet entries, %d history messages, KPI status=%s", 
+                       len(tasks), len(timesheet_entries), len(conversation_history), kpi_data.get("status", "N/A"))
+            llm_response = await call_llm(message, tasks, conversation_history, timesheet_entries, kpi_data)
             logger.info("LLM response: %d actions, ack='%s'", len(llm_response.get("actions", [])), llm_response.get("acknowledgment", "")[:80])
         except Exception as e:
             logger.error("LLM call failed: %s", e, exc_info=True)
@@ -195,3 +199,30 @@ class ChatService:
         )
         self.db.add(message)
         await self.db.flush()
+
+    async def _load_kpi_data(self, user_id: UUID) -> dict:
+        """Load KPI/KRA progress data for the user.
+        
+        Returns a dict with KPI progress including:
+        - has_active_quarter: Whether there's an active KPI quarter
+        - quarter_name: Name of the quarter (e.g., "Q3 2026")
+        - total_kpis: Total number of KPIs
+        - completed_kpis: Number of completed KPIs
+        - mandatory_total: Total mandatory KPIs
+        - mandatory_completed: Completed mandatory KPIs
+        - days_remaining: Days left in the quarter
+        - incomplete_mandatory: List of incomplete mandatory KPI titles
+        - incomplete_optional: List of incomplete optional KPI titles
+        - progress_percentage: Overall progress percentage
+        - status: Overall status (On Track, At Risk, Behind)
+        """
+        try:
+            from app.agent.tools.retrieve_kpi_data import retrieve_kpi_data
+            kpi_data = await retrieve_kpi_data(str(user_id))
+            return kpi_data
+        except Exception as e:
+            logger.warning("Failed to load KPI data for user=%s: %s", user_id, e)
+            return {
+                "has_active_quarter": False,
+                "error": str(e),
+            }

@@ -207,7 +207,7 @@ class TestFormatMeetingsSection:
     def test_formats_meetings_with_header(self, sample_meetings):
         """Should include header with total hours."""
         text, total = _format_meetings_section(sample_meetings)
-        assert "📅 **Meetings** (1.5h total):" in text
+        assert "**Meetings** (1.5h total):" in text
         assert total == 1.5
 
     def test_includes_each_meeting_as_bullet(self, sample_meetings):
@@ -240,7 +240,7 @@ class TestFormatDevelopmentSection:
     def test_formats_dev_with_header(self, sample_dev_activities):
         """Should include header with total hours."""
         text, total = _format_development_section(sample_dev_activities)
-        assert "🎫 **Development** (6.0h total):" in text
+        assert "**Development** (6.0h total):" in text
         assert total == 6.0
 
     def test_includes_ticket_ids(self, sample_dev_activities):
@@ -295,7 +295,7 @@ class TestFormatSummaryLine:
     def test_includes_total_and_remaining(self):
         """Should include total identified and remaining hours."""
         line = _format_summary_line(1.5, 6.0, 0.5)
-        assert "📊 **Total: 7.5h identified** | Remaining: 0.5h" == line
+        assert "**Total: 7.5h identified** | Remaining: 0.5h" == line
 
     def test_zero_remaining(self):
         """Should show 0.0h remaining when no gap."""
@@ -334,19 +334,19 @@ class TestGenerateAutonomousResponse:
     def test_includes_meetings_section(self, complete_state):
         """Should include formatted meetings section (Req 5.2)."""
         result = _generate_autonomous_response(complete_state)
-        assert "📅 **Meetings**" in result["response"]
+        assert "**Meetings**" in result["response"]
         assert "Sprint Planning" in result["response"]
 
     def test_includes_development_section(self, complete_state):
         """Should include formatted development section (Req 5.3)."""
         result = _generate_autonomous_response(complete_state)
-        assert "🎫 **Development**" in result["response"]
+        assert "**Development**" in result["response"]
         assert "[PROJ-123]" in result["response"]
 
     def test_includes_summary_line(self, complete_state):
         """Should include summary line (Req 5.4)."""
         result = _generate_autonomous_response(complete_state)
-        assert "📊 **Total:" in result["response"]
+        assert "**Total:" in result["response"]
         assert "Remaining:" in result["response"]
 
     def test_includes_followup_question_when_gap(self, complete_state):
@@ -419,14 +419,14 @@ class TestBuildAdaptiveCard:
         assert "cancel" in action_data
 
     def test_card_action_titles(self, sample_meetings, sample_dev_activities):
-        """Actions should have descriptive titles with emojis."""
+        """Actions should have descriptive titles."""
         activities = sample_meetings + sample_dev_activities
         card = _build_adaptive_card(activities, 1.5, 6.0, "Alice")
         titles = [a["title"] for a in card["actions"]]
-        assert "✅ Approve" in titles
-        assert "✏️ Edit" in titles
-        assert "❌ Reject" in titles
-        assert "🚫 Cancel" in titles
+        assert "Approve" in titles
+        assert "Edit" in titles
+        assert "Reject" in titles
+        assert "Cancel" in titles
 
     def test_card_body_includes_greeting(self, sample_meetings, sample_dev_activities):
         """Card body should include personalized greeting."""

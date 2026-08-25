@@ -269,7 +269,7 @@ async def get_messages(
                 "reply_to_id": m.reply_to_id,
                 "metadata": m.message_metadata,
                 "is_edited": m.is_edited,
-                "created_at": m.created_at.isoformat() if m.created_at else None,
+                "created_at": m.created_at.isoformat() + "Z" if m.created_at else None,
             }
             for m in messages
         ],

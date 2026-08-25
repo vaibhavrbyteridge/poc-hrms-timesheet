@@ -43,11 +43,13 @@ IntentType = Literal[
 CLASSIFICATION_SYSTEM_PROMPT = """You are an intent classifier for a timesheet management assistant.
 Classify the user's message into exactly one of these intents:
 
-- create_entry: User wants to log, add, or create a new timesheet entry
+- create_entry: User wants to log, add, or create a new timesheet entry with SPECIFIC details they are providing (e.g. "Log 2 hours for SCRUM-123", "Add entry for bug fixing")
 - query_entries: User wants to view, list, search, or filter their past timesheet entries
 - update_entry: User wants to edit, modify, or change an existing timesheet entry
-- summarise_day: User wants to know what they worked on today, what tasks they have, their schedule, or wants suggestions for timesheet entries (e.g. "What did I do today?", "What work do I have?", "Summarise my day", "What's my schedule?")
+- summarise_day: User wants to know what they worked on today, what tasks they have, their schedule, KPIs, KRAs, performance goals, or wants suggestions for timesheet entries. ALSO use this intent when user wants to LOG/SUBMIT activities that were previously shown to them (e.g. "log it to my timesheet", "log them", "submit these", "create entries for these", "log the tasks I completed", "add these to timesheet"). This includes phrases like "I have completed working on X, Y, Z" followed by wanting to log.
 - general_question: User is greeting, asking about timesheets in general, or asking how the system works (e.g. "hi", "hello", "how does this work?")
+
+IMPORTANT: When user says "log it", "log them", "log these", "submit", "create entry" without specifying detailed parameters, and they're referring to previously discussed activities, classify as summarise_day (not create_entry).
 
 Respond with ONLY the intent name. No explanation. No punctuation.
 If truly ambiguous, choose general_question over unknown.
@@ -59,6 +61,7 @@ HELP_MESSAGE = (
     "- Querying your timesheet history\n"
     "- Updating existing entries\n"
     "- Summarising your day's activities\n"
+    "- Checking your KPI and KRA progress\n"
     "- Answering general questions about timesheets"
 )
 
