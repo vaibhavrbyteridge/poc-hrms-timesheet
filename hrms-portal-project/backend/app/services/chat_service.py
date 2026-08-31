@@ -1,10 +1,10 @@
 """Chat service for conversation management and message processing.
 
-New architecture: Uses todo_tasks table as the agent's memory.
-- Loads tasks from DB (not external APIs) on every chat turn
-- Single LLM call with structured prompt (tasks + history + message)
-- Action executor handles task mutations and timesheet logging
-- External API calls happen on schedule via TaskSyncService, not during chat
+Architecture: Uses Strands Agents for AI orchestration.
+- Strands Agent autonomously decides which tools to call
+- Tools are thin wrappers around existing services
+- Write operations require explicit user confirmation
+- Conversation history is persisted in the database
 
 This replaces the old LangGraph multi-node agent graph approach.
 """
@@ -19,8 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.conversation import ConversationMessage
 from app.models.todo_task import ToDoTask
 from app.schemas.chat import ChatResponse
-from app.services.action_executor import ActionExecutor
-from app.services.llm_service import call_llm
 from app.services.task_scheduler import mark_user_active
 
 logger = logging.getLogger("app.services.chat_service")
@@ -35,16 +33,14 @@ class ChatService:
     async def process_message(
         self, user_id: UUID, message: str, source: str
     ) -> ChatResponse:
-        """Process a user message: load context, call LLM, execute actions.
+        """Process a user message using the Strands orchestrator.
 
         Flow:
         1. Persist user message
         2. Check if first interaction → trigger sync from external sources
-        3. Load active tasks from todo_tasks
-        4. Load conversation history (last 5)
-        5. Call LLM with structured prompt
-        6. Execute actions (add/complete/log/refresh)
-        7. Return combined response
+        3. Load conversation history for context
+        4. Invoke Strands orchestrator
+        5. Persist and return response
         """
         # 1. Persist user message
         await self.persist_message(user_id=user_id, role="user", content=message)
@@ -58,45 +54,36 @@ class ChatService:
         # Mark user as active for hourly scheduler
         mark_user_active(user_id)
 
-        # 3. Load active tasks from todo_tasks
-        tasks = await self._load_user_tasks(user_id)
-
-        # 3b. Load today's timesheet entries (so AI knows what's already logged)
-        timesheet_entries = await self._load_timesheet_entries(user_id)
-
-        # 3c. Load KPI progress data
-        kpi_data = await self._load_kpi_data(user_id)
-
-        # 4. Load conversation history (last 5)
-        history = await self.get_history(user_id, limit=5)
+        # 3. Load conversation history for context
+        # Need enough history for confirmation flow to work (assistant proposal + confirm)
+        history = await self.get_history(user_id, limit=10)
         conversation_history = [
             {"role": msg.role, "content": msg.content}
             for msg in history
         ]
 
-        # 5. Call LLM
+        # 4. Invoke Strands orchestrator
         try:
-            logger.info("Calling LLM with %d tasks, %d timesheet entries, %d history messages, KPI status=%s", 
-                       len(tasks), len(timesheet_entries), len(conversation_history), kpi_data.get("status", "N/A"))
-            llm_response = await call_llm(message, tasks, conversation_history, timesheet_entries, kpi_data)
-            logger.info("LLM response: %d actions, ack='%s'", len(llm_response.get("actions", [])), llm_response.get("acknowledgment", "")[:80])
+            from app.agent.strands.orchestrator import get_orchestrator
+            
+            orchestrator = get_orchestrator()
+            result = await orchestrator.process_message(
+                user_id=user_id,
+                message=message,
+                conversation_history=conversation_history,
+            )
+            
+            combined_reply = result.reply
+            logger.info(
+                "Strands orchestrator response for user=%s (%d chars)",
+                user_id, len(combined_reply)
+            )
+            
         except Exception as e:
-            logger.error("LLM call failed: %s", e, exc_info=True)
-            reply = "I'm having trouble processing your request. Please try again."
-            await self.persist_message(user_id=user_id, role="assistant", content=reply)
-            return ChatResponse(reply=reply, suggestions=[], follow_up=None)
+            logger.error("Strands orchestrator failed: %s", e, exc_info=True)
+            combined_reply = "I'm having trouble processing your request. Please try again."
 
-        # 6. Execute actions and build combined response
-        try:
-            executor = ActionExecutor(db=self.db, user_id=user_id)
-            combined_reply = await executor.execute(llm_response)
-        except Exception as e:
-            logger.error("Action execution failed: %s", e, exc_info=True)
-            # Fall back to just the acknowledgment
-            combined_reply = llm_response.get("acknowledgment", "Done.")
-
-        # 7. Persist assistant response and return
-        logger.info("Final response for user=%s (%d chars)", user_id, len(combined_reply))
+        # 5. Persist assistant response and return
         await self.persist_message(user_id=user_id, role="assistant", content=combined_reply)
 
         return ChatResponse(reply=combined_reply, suggestions=[], follow_up=None)

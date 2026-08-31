@@ -397,7 +397,7 @@ async def _process_message(activity: IncomingActivity) -> dict:
             if external_payload["from"] and "id" in external_payload["from"]:
                 external_payload["from"]["aadObjectId"] = external_payload["from"]["id"]
             
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=60.0) as client:
                 response = await client.post(
                     EXTERNAL_BOT_URL,
                     json=external_payload,

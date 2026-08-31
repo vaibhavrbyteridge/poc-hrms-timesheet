@@ -31,7 +31,7 @@ class BotAdapter:
 
     def __init__(self, bot_endpoint: Optional[str] = None):
         self.bot_endpoint = bot_endpoint or os.getenv("EXTERNAL_BOT_URL", "http://localhost:8080/api/teams/messages")
-        self._client = httpx.AsyncClient(timeout=30.0)
+        self._client = httpx.AsyncClient(timeout=60.0)
 
     async def forward_to_bot(
         self,

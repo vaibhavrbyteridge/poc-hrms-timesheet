@@ -1,12 +1,12 @@
 """Async SQLAlchemy engine, session factory, and connection management.
 
-Uses SQLite with aiosqlite for async support. The database file is stored
-at ./data/timesheet.db (created automatically if it doesn't exist).
+Supports MySQL (via aiomysql) and SQLite (via aiosqlite) as backends.
+The active database is determined by the DATABASE_URL environment variable.
 
 Implements:
 - Async engine using create_async_engine
 - Session factory using async_sessionmaker
-- Database file creation and table initialization on startup
+- Table creation and initialization on startup
 - Context manager for sessions (used by scheduler and other non-request contexts)
 """
 
@@ -24,53 +24,132 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
+import threading
+
 _engine: AsyncEngine | None = None
 _async_session_factory: async_sessionmaker[AsyncSession] | None = None
+_thread_local = threading.local()
+
+
+def _is_sqlite(db_url: str) -> bool:
+    """Check if the database URL is for SQLite."""
+    return "sqlite" in db_url
+
+
+def _create_engine() -> AsyncEngine:
+    """Create a new async engine instance with proper configuration."""
+    settings = get_settings()
+    db_url = settings.database_url
+
+    connect_args = {}
+    pool_kwargs = {
+        "pool_pre_ping": True,
+    }
+
+    if _is_sqlite(db_url):
+        db_path = db_url.split("///")[-1] if "///" in db_url else ""
+        if db_path and db_path != ":memory:":
+            os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
+        connect_args["check_same_thread"] = False
+        connect_args["timeout"] = 30
+    else:
+        pool_kwargs["pool_size"] = 5
+        pool_kwargs["max_overflow"] = 10
+        pool_kwargs["pool_recycle"] = 1800
+
+    engine = create_async_engine(
+        db_url,
+        echo=False,
+        connect_args=connect_args,
+        **pool_kwargs,
+    )
+
+    if _is_sqlite(db_url):
+        @event.listens_for(engine.sync_engine, "connect")
+        def set_sqlite_pragma(dbapi_connection, connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=30000")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.close()
+
+    return engine
 
 
 def get_engine() -> AsyncEngine:
-    """Get or create the async SQLAlchemy engine (lazy initialization).
+    """Get or create the async SQLAlchemy engine.
 
-    For SQLite, connection pooling is handled differently — we use
-    StaticPool for single-file databases to avoid locking issues.
+    Returns a thread-local engine when called from a non-main thread
+    (e.g., the Strands agent thread) to avoid aiomysql event loop conflicts.
+    The main thread uses a shared global engine.
     """
     global _engine
+
+    # Check if we're in a non-main thread (agent thread)
+    if threading.current_thread() is not threading.main_thread():
+        # Use thread-local engine to avoid event loop conflicts with aiomysql
+        engine = getattr(_thread_local, 'engine', None)
+        if engine is None:
+            engine = _create_engine()
+            _thread_local.engine = engine
+        return engine
+
+    # Main thread — use the global singleton
     if _engine is None:
         settings = get_settings()
-        db_url = settings.database_url
-
-        # Ensure the data directory exists for SQLite
-        if "sqlite" in db_url:
-            # Extract path from URL like sqlite+aiosqlite:///./data/timesheet.db
-            db_path = db_url.split("///")[-1] if "///" in db_url else ""
-            if db_path and db_path != ":memory:":
-                os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
-
-        connect_args = {}
-        if "sqlite" in db_url:
-            connect_args["check_same_thread"] = False
-
-        _engine = create_async_engine(
-            db_url,
-            echo=settings.debug,
-            connect_args=connect_args,
-        )
-
-        # Enable WAL mode and foreign keys for SQLite
-        if "sqlite" in db_url:
-            @event.listens_for(_engine.sync_engine, "connect")
-            def set_sqlite_pragma(dbapi_connection, connection_record):
-                cursor = dbapi_connection.cursor()
-                cursor.execute("PRAGMA journal_mode=WAL")
-                cursor.execute("PRAGMA foreign_keys=ON")
-                cursor.close()
+        _engine = _create_engine()
+        # Only enable echo on the main engine if debug
+        if settings.debug:
+            _engine = _create_engine()
+            # Re-create with echo
+            db_url = settings.database_url
+            connect_args = {}
+            pool_kwargs = {"pool_pre_ping": True}
+            if _is_sqlite(db_url):
+                connect_args["check_same_thread"] = False
+                connect_args["timeout"] = 30
+            else:
+                pool_kwargs["pool_size"] = 5
+                pool_kwargs["max_overflow"] = 10
+                pool_kwargs["pool_recycle"] = 1800
+            _engine = create_async_engine(
+                db_url,
+                echo=True,
+                connect_args=connect_args,
+                **pool_kwargs,
+            )
+            if _is_sqlite(db_url):
+                @event.listens_for(_engine.sync_engine, "connect")
+                def set_sqlite_pragma(dbapi_connection, connection_record):
+                    cursor = dbapi_connection.cursor()
+                    cursor.execute("PRAGMA journal_mode=WAL")
+                    cursor.execute("PRAGMA foreign_keys=ON")
+                    cursor.execute("PRAGMA busy_timeout=30000")
+                    cursor.execute("PRAGMA synchronous=NORMAL")
+                    cursor.close()
 
     return _engine
 
 
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
-    """Get or create the async session factory (lazy initialization)."""
+    """Get or create the async session factory.
+    
+    Returns a thread-local session factory when called from non-main threads.
+    """
     global _async_session_factory
+
+    if threading.current_thread() is not threading.main_thread():
+        factory = getattr(_thread_local, 'session_factory', None)
+        if factory is None:
+            factory = async_sessionmaker(
+                get_engine(),
+                class_=AsyncSession,
+                expire_on_commit=False,
+            )
+            _thread_local.session_factory = factory
+        return factory
+
     if _async_session_factory is None:
         _async_session_factory = async_sessionmaker(
             get_engine(),
@@ -141,6 +220,7 @@ async def verify_db_connection() -> None:
             import app.models.login_attempt  # noqa: F401
             import app.models.todo_task  # noqa: F401
             import app.models.completed_task  # noqa: F401
+            import app.models.kpi  # noqa: F401
 
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)

@@ -4,6 +4,7 @@ uvicorn[standard]==0.30.6
 
 # Database
 sqlalchemy[asyncio]==2.0.35
+aiomysql==0.2.0
 aiosqlite==0.20.0
 alembic==1.13.2
 
@@ -23,10 +24,15 @@ hypothesis==6.112.1
 pytest==8.3.3
 pytest-asyncio==0.24.0
 
-# AI Agent
-langgraph>=1.2.0
-langchain-core>=1.5.0
-langchain-groq>=1.1.0
+# AI Agent - Strands Agents (replaced LangGraph)
+strands-agents>=0.1.0
+strands-agents-tools>=0.1.0
+litellm>=1.40.0
+
+# Legacy AI (keep for transition, remove after verification)
+# langgraph>=1.2.0
+# langchain-core>=1.5.0
+# langchain-groq>=1.1.0
 
 # Scheduling
 apscheduler==3.10.4

@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/teams", tags=["teams"])
 
 # Constants
 MAX_MESSAGE_LENGTH = 2000
-CHAT_SERVICE_TIMEOUT_SECONDS = 30
+CHAT_SERVICE_TIMEOUT_SECONDS = 55
 
 
 # --------------------------------------------------------------------------
