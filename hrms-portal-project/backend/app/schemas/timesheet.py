@@ -12,14 +12,19 @@ class TimesheetCreate(BaseModel):
     """Schema for creating a new timesheet entry."""
 
     entry_date: date
-    jira_ref: str = Field(max_length=16)
+    # jira_ref is optional: work without a Jira ticket (standups, KPI, manual
+    # docs, meetings) is logged with jira_ref=None. When provided it must match
+    # the Jira pattern.
+    jira_ref: Optional[str] = Field(default=None, max_length=16)
     description: str = Field(min_length=1, max_length=500)
     hours: float = Field(ge=0.25, le=24.00)
     source: Literal["jira", "kpi_kra", "user_input", "teams_call", "calendar"]
 
     @field_validator("jira_ref")
     @classmethod
-    def validate_jira_ref(cls, v: str) -> str:
+    def validate_jira_ref(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
         if not re.match(r"^[A-Z]{2,10}-\d{1,5}$", v):
             raise ValueError(
                 "Jira reference must be 2-10 uppercase letters, hyphen, 1-5 digits"
@@ -117,7 +122,7 @@ class TimesheetResponse(BaseModel):
     id: UUID
     user_id: UUID
     entry_date: date
-    jira_ref: str
+    jira_ref: Optional[str] = None
     description: str
     hours: float
     status: str

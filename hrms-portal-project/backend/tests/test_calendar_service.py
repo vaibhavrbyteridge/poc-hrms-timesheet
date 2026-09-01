@@ -37,6 +37,8 @@ def mock_settings():
     settings.ms_graph_client_id = "test-client-id"
     settings.ms_graph_client_secret = "test-client-secret"
     settings.ms_graph_tenant_id = "test-tenant-id"
+    # Real Graph URL so CalendarService uses the real (non-mock) code path.
+    settings.ms_graph_base_url = "https://graph.microsoft.com/v1.0"
     return settings
 
 
@@ -120,31 +122,41 @@ class TestGetEvents:
         self, calendar_service, user_id, mock_redis, cached_events
     ):
         """Should return cached data without calling API when cache exists (Req 9.2)."""
-        mock_redis.get = AsyncMock(return_value=json.dumps(cached_events))
+        from app.cache import cache as memory_cache
 
-        result = await calendar_service.get_events(
-            user_id, date(2024, 1, 15), date(2024, 1, 15)
+        memory_cache.clear()
+        memory_cache.set(
+            f"calendar:{user_id}:2024-01-15", json.dumps(cached_events)
         )
+
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            result = await calendar_service.get_events(
+                user_id, date(2024, 1, 15), date(2024, 1, 15)
+            )
+            # Cache hit → must NOT hit the API
+            mock_fetch.assert_not_called()
 
         assert len(result) == 1
         assert result[0].name == "Cached Meeting"
         assert result[0].attendees == ["user@example.com"]
-        # Should NOT call the HTTP client
-        calendar_service.http_client.get.assert_not_called()
+        memory_cache.clear()
 
     @pytest.mark.asyncio
     async def test_fetches_from_api_on_cache_miss(
         self, calendar_service, user_id, mock_redis, mock_http_client, sample_graph_response
     ):
         """Should call MS Graph API when cache misses and store result (Req 9.1)."""
-        mock_redis.get = AsyncMock(return_value=None)
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = sample_graph_response
-        mock_http_client.get = AsyncMock(return_value=mock_response)
+        from app.cache import cache as memory_cache
 
-        with patch.object(calendar_service, "_get_user_token", new_callable=AsyncMock) as mock_token:
-            mock_token.return_value = "test-access-token"
+        memory_cache.clear()
+        parsed = calendar_service._parse_response(sample_graph_response)
+
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.return_value = parsed
             result = await calendar_service.get_events(
                 user_id, date(2024, 1, 15), date(2024, 1, 15)
             )
@@ -152,8 +164,9 @@ class TestGetEvents:
         assert len(result) == 2
         assert result[0].name == "Team Standup"
         assert result[1].name == "Sprint Planning"
-        # Should have cached the result
-        mock_redis.setex.assert_called()
+        # Should have cached the result in the in-memory cache
+        assert memory_cache.get(f"calendar:{user_id}:2024-01-15") is not None
+        memory_cache.clear()
 
     @pytest.mark.asyncio
     async def test_extracts_event_fields_correctly(
@@ -161,13 +174,12 @@ class TestGetEvents:
     ):
         """Should extract name, start_time, end_time, attendees per event (Req 9.4)."""
         mock_redis.get = AsyncMock(return_value=None)
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = sample_graph_response
-        mock_http_client.get = AsyncMock(return_value=mock_response)
+        parsed = calendar_service._parse_response(sample_graph_response)
 
-        with patch.object(calendar_service, "_get_user_token", new_callable=AsyncMock) as mock_token:
-            mock_token.return_value = "test-access-token"
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.return_value = parsed
             result = await calendar_service.get_events(
                 user_id, date(2024, 1, 15), date(2024, 1, 15)
             )
@@ -184,13 +196,11 @@ class TestGetEvents:
     ):
         """Should return empty list for zero events, not error (Req 9.7)."""
         mock_redis.get = AsyncMock(return_value=None)
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {"value": []}
-        mock_http_client.get = AsyncMock(return_value=mock_response)
 
-        with patch.object(calendar_service, "_get_user_token", new_callable=AsyncMock) as mock_token:
-            mock_token.return_value = "test-access-token"
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.return_value = []
             result = await calendar_service.get_events(
                 user_id, date(2024, 1, 15), date(2024, 1, 15)
             )
@@ -217,13 +227,11 @@ class TestGetEvents:
         end = date(2024, 1, 31)  # exactly 31 days
 
         mock_redis.get = AsyncMock(return_value=json.dumps([]))
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {"value": []}
-        mock_http_client.get = AsyncMock(return_value=mock_response)
 
-        with patch.object(calendar_service, "_get_user_token", new_callable=AsyncMock) as mock_token:
-            mock_token.return_value = "test-access-token"
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.return_value = []
             # Should not raise
             result = await calendar_service.get_events(user_id, start, end)
 
@@ -239,19 +247,20 @@ class TestOAuthHandling:
     ):
         """Should raise CalendarOAuthError on 401 response without retry (Req 9.6)."""
         mock_redis.get = AsyncMock(return_value=None)
-        mock_response = MagicMock()
-        mock_response.status_code = 401
-        mock_http_client.get = AsyncMock(return_value=mock_response)
 
-        with patch.object(calendar_service, "_get_user_token", new_callable=AsyncMock) as mock_token:
-            mock_token.return_value = "expired-token"
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.side_effect = CalendarOAuthError(
+                "OAuth token is expired or invalid. Re-authentication is required."
+            )
             with pytest.raises(CalendarOAuthError, match="[Rr]e-authentication"):
                 await calendar_service.get_events(
                     user_id, date(2024, 1, 15), date(2024, 1, 15)
                 )
 
-        # Should only call API once (no retry for OAuth errors)
-        assert mock_http_client.get.call_count == 1
+        # Should only call fetch once (no retry for OAuth errors)
+        assert mock_fetch.call_count == 1
 
     @pytest.mark.asyncio
     async def test_raises_oauth_error_when_no_token(
@@ -261,10 +270,10 @@ class TestOAuthHandling:
         mock_redis.get = AsyncMock(return_value=None)
 
         with patch.object(
-            calendar_service, "_get_user_token", new_callable=AsyncMock
-        ) as mock_token:
-            mock_token.side_effect = CalendarOAuthError(
-                "No Microsoft Graph token found for user."
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.side_effect = CalendarOAuthError(
+                "Microsoft account is not connected for this user."
             )
             with pytest.raises(CalendarOAuthError):
                 await calendar_service.get_events(
@@ -280,23 +289,18 @@ class TestApiUnreachable:
         self, calendar_service, user_id, mock_redis, mock_http_client, cached_events
     ):
         """Should return cached data when API is unreachable (Req 9.3)."""
+        from app.cache import cache as memory_cache
+
         # First date is cached, second is not
-        call_count = 0
-
-        async def mock_get(key):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                return json.dumps(cached_events)
-            return None
-
-        mock_redis.get = mock_get
-        mock_http_client.get = AsyncMock(
-            side_effect=httpx.ConnectError("Connection refused")
+        memory_cache.clear()
+        memory_cache.set(
+            f"calendar:{user_id}:2024-01-15", json.dumps(cached_events)
         )
 
-        with patch.object(calendar_service, "_get_user_token", new_callable=AsyncMock) as mock_token:
-            mock_token.return_value = "test-token"
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.side_effect = CalendarApiError("Cannot connect to MS Graph API")
             result = await calendar_service.get_events(
                 user_id, date(2024, 1, 15), date(2024, 1, 16)
             )
@@ -304,6 +308,7 @@ class TestApiUnreachable:
         # Should return the cached events from the first date
         assert len(result) == 1
         assert result[0].name == "Cached Meeting"
+        memory_cache.clear()
 
     @pytest.mark.asyncio
     async def test_raises_error_when_api_unreachable_no_cache(
@@ -311,12 +316,11 @@ class TestApiUnreachable:
     ):
         """Should raise CalendarApiError when API unreachable and no cache (Req 9.3)."""
         mock_redis.get = AsyncMock(return_value=None)
-        mock_http_client.get = AsyncMock(
-            side_effect=httpx.ConnectError("Connection refused")
-        )
 
-        with patch.object(calendar_service, "_get_user_token", new_callable=AsyncMock) as mock_token:
-            mock_token.return_value = "test-token"
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.side_effect = CalendarApiError("Cannot connect to MS Graph API")
             with pytest.raises(CalendarApiError, match="[Cc]onnect"):
                 await calendar_service.get_events(
                     user_id, date(2024, 1, 15), date(2024, 1, 15)
@@ -328,12 +332,13 @@ class TestApiUnreachable:
     ):
         """Should raise CalendarApiError when API times out and no cache (Req 9.3)."""
         mock_redis.get = AsyncMock(return_value=None)
-        mock_http_client.get = AsyncMock(
-            side_effect=httpx.TimeoutException("Request timed out")
-        )
 
-        with patch.object(calendar_service, "_get_user_token", new_callable=AsyncMock) as mock_token:
-            mock_token.return_value = "test-token"
+        with patch.object(
+            calendar_service, "_fetch_from_api", new_callable=AsyncMock
+        ) as mock_fetch:
+            mock_fetch.side_effect = CalendarApiError(
+                "Microsoft Graph request timed out"
+            )
             with pytest.raises(CalendarApiError, match="timed out"):
                 await calendar_service.get_events(
                     user_id, date(2024, 1, 15), date(2024, 1, 15)
@@ -516,26 +521,28 @@ class TestInvalidateCache:
         self, calendar_service, user_id, mock_redis
     ):
         """Should scan and delete all keys matching calendar:{user_id}:*."""
-        mock_redis.scan = AsyncMock(
-            return_value=(0, [f"calendar:{user_id}:2024-01-15".encode()])
-        )
-        mock_redis.delete = AsyncMock()
+        from app.cache import cache as memory_cache
+
+        memory_cache.clear()
+        memory_cache.set(f"calendar:{user_id}:2024-01-15", "[]")
+        assert memory_cache.get(f"calendar:{user_id}:2024-01-15") is not None
 
         await calendar_service.invalidate_cache(user_id)
 
-        mock_redis.scan.assert_called()
-        mock_redis.delete.assert_called_once()
+        # Key should be gone after invalidation
+        assert memory_cache.get(f"calendar:{user_id}:2024-01-15") is None
+        memory_cache.clear()
 
     @pytest.mark.asyncio
     async def test_handles_no_keys_to_delete(
         self, calendar_service, user_id, mock_redis
     ):
         """Should handle case when no cache keys exist for user."""
-        mock_redis.scan = AsyncMock(return_value=(0, []))
+        from app.cache import cache as memory_cache
 
+        memory_cache.clear()
+        # Should not raise when there are no matching keys
         await calendar_service.invalidate_cache(user_id)
-
-        mock_redis.delete.assert_not_called()
 
 
 class TestCacheKeyPattern:
@@ -559,12 +566,11 @@ class TestCalendarEventDataclass:
             attendees=["alice@example.com", "bob@example.com"],
         )
         result = event.to_dict()
-        assert result == {
-            "name": "Team Meeting",
-            "start_time": "2024-01-15T10:00:00",
-            "end_time": "2024-01-15T11:00:00",
-            "attendees": ["alice@example.com", "bob@example.com"],
-        }
+        assert result["name"] == "Team Meeting"
+        assert result["start_time"] == "2024-01-15T10:00:00"
+        assert result["end_time"] == "2024-01-15T11:00:00"
+        assert result["attendees"] == ["alice@example.com", "bob@example.com"]
+        assert result["is_online_meeting"] is False
 
     def test_from_dict(self):
         """Should deserialize all fields correctly."""

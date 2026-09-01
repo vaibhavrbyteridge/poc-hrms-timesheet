@@ -89,6 +89,10 @@ class CombinedProgressResponse(BaseModel):
 class AIFeedbackResponse(BaseModel):
     """AI-generated performance feedback."""
     summary: str
+    ai_priority: Optional[str] = Field(
+        default=None,
+        description="One-sentence highlight of the single biggest opportunity right now.",
+    )
     strengths: List[str] = []
     areas_for_attention: List[str] = []
     upcoming_risks: List[str] = []

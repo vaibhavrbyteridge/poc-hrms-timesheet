@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Button, Input } from "@/components/ui";
+import { Input } from "@/components/ui";
 import type { TimesheetCreate, TimesheetEntry, TimesheetUpdate } from "@/lib/types";
 
 interface ValidationErrors {
@@ -163,25 +163,46 @@ export function TimesheetForm({ entry, onSubmit, onCancel, isLoading = false }: 
         <Input
           label="Jira Reference"
           type="text"
-          placeholder="DEV-123"
+          placeholder="SCRUM-123"
           value={jiraRef}
           onChange={(e) => setJiraRef(e.target.value.toUpperCase())}
           error={errors.jira_ref}
+          className="font-mono uppercase"
           required
         />
 
-        <Input
-          label="Hours"
-          type="number"
-          placeholder="1.5"
-          step="0.25"
-          min="0.25"
-          max="24"
-          value={hours}
-          onChange={(e) => setHours(e.target.value)}
-          error={errors.hours}
-          required
-        />
+        <div>
+          <Input
+            label="Hours"
+            type="number"
+            placeholder="1.5"
+            step="0.25"
+            min="0.25"
+            max="24"
+            value={hours}
+            onChange={(e) => setHours(e.target.value)}
+            error={errors.hours}
+            required
+          />
+          {/* Quick-pick chips populate the existing hours field (no validation bypass). */}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {["0.5", "1", "2", "4", "8"].map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => setHours(h)}
+                className="rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors"
+                style={{
+                  borderColor: hours === h ? "var(--accent-500)" : "var(--border)",
+                  background: hours === h ? "var(--accent-50)" : "transparent",
+                  color: hours === h ? "var(--accent-600)" : "var(--text-secondary)",
+                }}
+              >
+                {h}h
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="w-full">
           <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-1">
@@ -214,15 +235,15 @@ export function TimesheetForm({ entry, onSubmit, onCancel, isLoading = false }: 
         </div>
       </div>
 
-      <div className="flex items-center gap-3 pt-2">
-        <Button type="submit" disabled={isLoading}>
-          {isLoading ? "Saving..." : isEditing ? "Update Entry" : "Add Entry"}
-        </Button>
+      <div className="flex items-center justify-end gap-3 pt-2">
         {onCancel && (
-          <Button type="button" variant="secondary" onClick={onCancel} disabled={isLoading}>
+          <button type="button" onClick={onCancel} disabled={isLoading} className="ds-btn-outline">
             Cancel
-          </Button>
+          </button>
         )}
+        <button type="submit" disabled={isLoading} className="ds-btn-primary">
+          {isLoading ? "Saving…" : "Save entry"}
+        </button>
       </div>
     </form>
   );

@@ -4,20 +4,108 @@
 
 @layer base {
   :root {
-    --foreground-rgb: 0, 0, 0;
-    --background-start-rgb: 245, 247, 250;
-    --background-end-rgb: 255, 255, 255;
-    --focus-ring-color: #2563eb;
-    --navy-900: #102a43;
+    /* ADP-inspired HRMS design tokens (single source of truth) */
+    --navy-900: #141B3D;
+    --navy-800: #1B2A5E;
+    --navy-700: #27397A;
+    --accent-500: #3D5AF1;
+    --accent-600: #2E46C8;
+    --accent-50: #EEF1FE;
+    --surface: #FFFFFF;
+    --page-bg: #F5F6FA;
+    --border: #E4E7F0;
+    --text-primary: #1A2233;
+    --text-secondary: #5A6377;
+    --text-on-navy: #FFFFFF;
+    --text-on-navy-muted: #9AA5CE;
+
+    /* Semantic */
+    --success: #1E8E4E;
+    --warning: #B45309;
+    --danger: #C4372F;
+    --info: #3D5AF1;
+
+    /* Effects */
+    --card-shadow: 0 1px 2px rgba(26, 34, 51, 0.06);
+    --focus-ring-color: var(--accent-500);
+
+    --foreground-rgb: 26, 34, 51;
+    --background-start-rgb: 245, 246, 250;
+    --background-end-rgb: 245, 246, 250;
   }
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background: rgb(var(--background-start-rgb));
-  /* Ensure minimum text size for readability */
-  font-size: 1rem;
+  color: var(--text-primary);
+  background: var(--page-bg);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-size: 14px;
   line-height: 1.5;
+}
+
+/* Tabular numbers for metrics/hours/scores */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* ========================================
+   Design-system helper classes
+   ======================================== */
+@layer components {
+  .ds-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--card-shadow);
+  }
+
+  .ds-card-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .ds-btn-primary {
+    background: var(--accent-500);
+    color: #fff;
+    height: 36px;
+    border-radius: 8px;
+    padding: 0 14px;
+    font-size: 14px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 0.15s ease;
+  }
+  .ds-btn-primary:hover { background: var(--accent-600); }
+  .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .ds-btn-outline {
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    height: 36px;
+    border-radius: 8px;
+    padding: 0 14px;
+    font-size: 14px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+  .ds-btn-outline:hover { background: var(--accent-50); border-color: var(--accent-500); }
+
+  .ds-link {
+    color: var(--accent-500);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .ds-link:hover { color: var(--accent-600); text-decoration: underline; }
 }
 
 /* ========================================
@@ -101,6 +189,46 @@ select:focus-visible {
     color: #6b7280; /* gray-500: 4.64:1 contrast */
     opacity: 1;
   }
+}
+
+/* ========================================
+   Dark card theming
+   The layout uses a dark navy background with dark cards (.bg-navy-900).
+   Existing dashboard/timesheet cards were authored with light-theme text
+   colors (gray-900/800/700/600) and white section backgrounds. To keep the
+   change small and avoid editing every card, remap those colors to legible
+   light tones ONLY inside dark cards. Scoped so light surfaces are untouched.
+   ======================================== */
+/* Only in DARK mode, and only inside cards (.app-card), remap the light-theme
+   text/background/border grays to legible dark-mode tones. Scoped under .dark so
+   LIGHT mode keeps the original light-theme colors untouched. */
+.dark .app-card .text-gray-900,
+.dark .app-card .text-navy-900,
+.dark .app-card .text-gray-800 {
+  color: #f1f5f9; /* slate-100 */
+}
+.dark .app-card .text-gray-700,
+.dark .app-card .text-gray-600 {
+  color: #cbd5e1; /* slate-300 */
+}
+.dark .app-card .text-gray-500,
+.dark .app-card .text-gray-400 {
+  color: #94a3b8; /* slate-400 */
+}
+/* Inner white/gray blocks inside dark cards → subtle dark surface */
+.dark .app-card .bg-white,
+.dark .app-card .bg-gray-50,
+.dark .app-card .bg-gray-100 {
+  background-color: #14273f; /* between navy-800 and navy-900 */
+}
+/* Dividers inside dark cards */
+.dark .app-card .divide-gray-100 > * + *,
+.dark .app-card .divide-gray-200 > * + * {
+  border-color: #243b53; /* navy-800 */
+}
+.dark .app-card .border-gray-100,
+.dark .app-card .border-gray-200 {
+  border-color: #243b53; /* navy-800 */
 }
 
 /* ========================================

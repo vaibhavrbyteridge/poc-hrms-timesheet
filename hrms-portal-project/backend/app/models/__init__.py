@@ -15,11 +15,19 @@ from app.models.kpi import KPIQuarter, KPIDefinition, KPICompletion
 from app.models.login_attempt import LoginAttempt
 from app.models.notification import Notification
 from app.models.timesheet import TimesheetEntry
+from app.models.todo_task import ToDoTask
+from app.models.completed_task import CompletedTask
+from app.models.outlook_email import OutlookEmail
+from app.models.sync_run import SyncRun
 from app.models.user import User
 
 __all__ = [
     "User",
     "TimesheetEntry",
+    "ToDoTask",
+    "CompletedTask",
+    "OutlookEmail",
+    "SyncRun",
     "ConversationMessage",
     "AuditLog",
     "Notification",

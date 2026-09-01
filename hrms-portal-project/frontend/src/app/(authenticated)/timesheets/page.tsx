@@ -39,6 +39,7 @@ function getTodayDateString(): string {
 export default function TimesheetsPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("weekly");
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [addFormOpen, setAddFormOpen] = useState(false);
   const [monthEntries, setMonthEntries] = useState<TimesheetEntry[]>([]);
   const [todayEntries, setTodayEntries] = useState<TimesheetEntry[]>([]);
   const [isLoadingMonth, setIsLoadingMonth] = useState(false);
@@ -211,41 +212,8 @@ export default function TimesheetsPage() {
     }
   }
 
-  // Delete entry by ID (for weekly view)
-  async function handleDeleteEntry(entryId: string) {
-    try {
-      await api.delete(`/timesheets/${entryId}`);
-      await fetchMonthEntries(selectedDate.getFullYear(), selectedDate.getMonth());
-    } catch (err) {
-      if (err instanceof ApiRequestError) {
-        if (err.status === 409) {
-          alert("This entry has been approved and cannot be deleted.");
-        } else if (err.status === 403) {
-          alert("You do not have permission to delete this entry.");
-        } else {
-          alert(err.message || "Failed to delete entry.");
-        }
-      }
-    }
-  }
-
-  // Delete entry for today (daily view)
-  async function handleDeleteTodayEntry(entryId: string) {
-    try {
-      await api.delete(`/timesheets/${entryId}`);
-      await fetchTodayEntries();
-    } catch (err) {
-      if (err instanceof ApiRequestError) {
-        if (err.status === 409) {
-          alert("This entry has been approved and cannot be deleted.");
-        } else if (err.status === 403) {
-          alert("You do not have permission to delete this entry.");
-        } else {
-          alert(err.message || "Failed to delete entry.");
-        }
-      }
-    }
-  }
+  // (Deletes for both views route through the confirmation dialog →
+  //  handleDeleteConfirm below, so per-view direct-delete handlers are unused.)
 
   // Submit all draft entries for a day (weekly view)
   async function handleSubmitDay() {
@@ -310,31 +278,44 @@ export default function TimesheetsPage() {
   return (
     <div className="space-y-6">
       {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h1 className="text-2xl font-bold text-navy-900">Time</h1>
-        <div className="flex items-center gap-2">
-          {/* View toggle */}
-          <div className="flex items-center bg-white border border-gray-200 rounded-lg p-1 shadow-sm">
-            <button
-              onClick={() => setViewMode("weekly")}
-              className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${
-                viewMode === "weekly"
-                  ? "bg-navy-900 text-white shadow-sm"
-                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-              }`}
-            >
-              Weekly view
-            </button>
-            <button
-              onClick={() => setViewMode("daily")}
-              className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${
-                viewMode === "daily"
-                  ? "bg-navy-900 text-white shadow-sm"
-                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-              }`}
-            >
-              Daily view
-            </button>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-[24px] font-bold text-[var(--text-primary)]">Timesheets</h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Log, review and submit your work hours
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {/* + Log time — opens the existing add-entry form for the selected day */}
+          <button onClick={() => setAddFormOpen(true)} className="ds-btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+              <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+            </svg>
+            Log time
+          </button>
+
+          {/* Segmented control: Calendar / Daily (neutral, not navy) */}
+          <div
+            className="flex items-center rounded-full p-1"
+            style={{ background: "#EEF0F5", border: "1px solid var(--border)" }}
+          >
+            {(["weekly", "daily"] as const).map((mode) => {
+              const active = viewMode === mode;
+              return (
+                <button
+                  key={mode}
+                  onClick={() => setViewMode(mode)}
+                  className="rounded-full px-4 py-1.5 text-sm font-medium transition-all"
+                  style={{
+                    background: active ? "var(--surface)" : "transparent",
+                    color: active ? "var(--text-primary)" : "var(--text-secondary)",
+                    boxShadow: active ? "var(--card-shadow)" : "none",
+                  }}
+                >
+                  {mode === "weekly" ? "Calendar" : "Daily"}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -360,25 +341,35 @@ export default function TimesheetsPage() {
               totalHours={selectedDateTotalHours}
               onAddEntry={handleAddForDate}
               onUpdateEntry={handleUpdateEntry}
-              onDeleteEntry={handleDeleteEntry}
+              onDeleteEntry={async (id) => {
+                const target = selectedDateEntries.find((e) => e.id === id);
+                if (target) setDeleteTarget(target);
+              }}
               onSubmitDay={handleSubmitDay}
               isLoading={isLoadingMonth}
               isSaving={isSaving}
+              addFormOpen={addFormOpen}
+              onAddFormOpenChange={setAddFormOpen}
             />
           </div>
         </div>
       ) : (
-        /* Daily View - Today only with table format */
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
+        /* Daily View - Today only */
+        <div className="ds-card p-5">
           <DailyEntryView
             entries={todayEntries}
             totalHours={todayTotalHours}
             onAddEntry={handleAddForToday}
             onUpdateEntry={handleUpdateTodayEntry}
-            onDeleteEntry={handleDeleteTodayEntry}
+            onDeleteEntry={async (id) => {
+              const target = todayEntries.find((e) => e.id === id);
+              if (target) setDeleteTarget(target);
+            }}
             onSubmitTimesheet={handleSubmitToday}
             isLoading={isLoadingToday}
             isSaving={isSaving}
+            addFormOpen={addFormOpen}
+            onAddFormOpenChange={setAddFormOpen}
           />
         </div>
       )}
@@ -386,10 +377,12 @@ export default function TimesheetsPage() {
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Delete Timesheet Entry"
+        title="Delete time entry?"
         message={
           deleteTarget
-            ? `Are you sure you want to delete the entry for "${deleteTarget.jira_ref}" on ${deleteTarget.entry_date}? This action cannot be undone.`
+            ? `${deleteTarget.jira_ref || "Entry"} · ${Number(deleteTarget.hours).toFixed(2)}h on ${new Date(
+                deleteTarget.entry_date + "T00:00:00"
+              ).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
             : ""
         }
         confirmLabel="Delete"

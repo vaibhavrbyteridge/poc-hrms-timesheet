@@ -365,54 +365,218 @@ async def get_time_utilization_by_source(
     )
 
 
-# LLM prompt for generating AI performance feedback
-AI_FEEDBACK_PROMPT = """You are an AI Performance Coach analyzing an employee's work data to provide actionable feedback.
+# LLM prompt for generating AI performance feedback.
+# NOTE: The backend calculates ALL deterministic metrics (score, hours, rates).
+# The LLM only INTERPRETS the supplied data — it must never invent numbers,
+# task details, deadlines, priorities or claim data that isn't present below.
+AI_FEEDBACK_PROMPT = """You are an AI Performance Coach analysing an employee's REAL work data to provide grounded, specific feedback.
 
-Based on the following data, generate comprehensive performance feedback:
+You are given deterministic metrics AND item-level detail. Use the item-level detail to make your feedback SPECIFIC — reference actual Jira ticket IDs, KPI names and real numbers wherever possible.
 
-## TIMESHEET DATA (Hours Logged):
-{timesheet_summary}
-
-## JIRA PROGRESS:
-{jira_summary}
-
-## KPI PROGRESS:
-{kpi_summary}
-
-## SCORE BREAKDOWN:
+## SCORE BREAKDOWN (calculated by the system — do NOT recalculate):
 - Timesheet Compliance: {timesheet_score}/25
 - Jira Completion: {jira_score}/25
 - KPI Progress: {kpi_score}/25
 - Work Consistency: {consistency_score}/15
 - Overall Score: {total_score}/100
 
-You MUST respond in valid JSON format with this exact structure:
+## WORK / TIMESHEET ({period} period):
+{timesheet_summary}
+
+## TIME BY SOURCE:
+{time_by_source}
+
+## TODAY ({today}):
+{today_summary}
+
+## JIRA (aggregate):
+{jira_summary}
+
+## PENDING JIRA TICKETS (item-level):
+{jira_pending_items}
+
+## COMPLETED JIRA TICKETS (item-level):
+{jira_completed_items}
+
+## KPI (aggregate):
+{kpi_summary}
+
+## KPI ITEMS (item-level):
+{kpi_items}
+
+You MUST respond in valid JSON with this EXACT structure:
 {{
-  "summary": "One or two sentences summarizing overall performance status.",
-  "strengths": ["List 2-4 specific things the employee is doing well based on the data"],
-  "areas_for_attention": ["List 2-4 specific areas that need improvement with concrete numbers"],
-  "upcoming_risks": ["List 1-3 potential risks or deadlines to be aware of"],
-  "recommended_actions": ["List 3-5 specific, actionable recommendations prioritized by impact"],
+  "ai_priority": "ONE sentence naming the single biggest opportunity right now, grounded in a real number or item (e.g. 'Your biggest opportunity is Jira completion: 3 tickets remain and only 50% of story points are done').",
+  "summary": "Two or three sentences summarising overall performance status.",
+  "strengths": ["2-4 specific things done well, with real numbers or item names"],
+  "areas_for_attention": ["2-4 specific gaps, each with a concrete number or named item"],
+  "upcoming_risks": ["1-3 real risks/deadlines — only if the data supports them"],
+  "recommended_actions": ["3-5 specific, actionable recommendations ordered by impact"],
   "next_actions": [
     {{
       "priority": 1,
       "category": "timesheet|jira|kpi|workload",
-      "title": "Short action title",
-      "description": "Brief description with specific numbers",
+      "title": "Short action title — name the actual ticket/KPI when known (e.g. 'Complete SCRUM-111')",
+      "description": "WHY this matters, grounded in real data (e.g. 'You have 3 pending Jira tasks and this one is still To Do').",
       "urgency": "critical|high|medium|low",
-      "due_info": "When this should be done"
+      "due_info": "Real deadline/date if present in the data, otherwise omit"
     }}
   ]
 }}
 
-RULES:
-1. Be specific with numbers and data (e.g., "You have 5 pending Jira tasks" not "You have some pending tasks").
-2. Prioritize recommendations based on urgency and impact.
-3. For next_actions, include 3-5 items max, ordered by priority.
-4. Set urgency to "critical" only for items due within 2 days or severely behind targets.
-5. Be encouraging but honest about areas needing improvement.
-6. Focus on actionable advice, not generic statements.
-7. Respond ONLY with valid JSON. No markdown, no explanations outside JSON."""
+STRICT RULES:
+1. Use ONLY the data supplied above. NEVER invent ticket details, deadlines, priorities, hours or completion percentages.
+2. Prefer naming the actual Jira ticket ID or KPI title in next_actions when the item-level lists contain them.
+3. Every recommendation must explain WHY using a real metric or item.
+4. Do NOT claim a task is overdue unless a real due date proves it. Jira due dates are NOT provided, so never assert Jira due dates.
+5. Do NOT treat missing data as a failure. If there are no KPIs, say KPIs aren't configured — do not penalise.
+6. Set urgency "critical" only for KPI deadlines within 2 days or metrics severely behind target.
+7. Include 3-5 next_actions max, ordered by priority (1 = most important).
+8. Never expose internal tool/function names to the user.
+9. Respond ONLY with valid JSON — no markdown fences, no prose outside the JSON."""
+
+
+_DONE_STATUSES = {"done", "closed", "resolved", "complete"}
+
+
+async def _build_ai_context(
+    user_id: UUID,
+    db: AsyncSession,
+    dashboard,
+    jira_tickets: list[dict],
+) -> dict:
+    """Gather REAL item-level context for the AI feedback prompt.
+
+    Reuses existing data (already-fetched Jira tickets, dashboard metrics) and
+    a few cheap queries (today's timesheet + completed work + time-by-source).
+    No new tables, no invented values.
+    """
+    from datetime import date
+    from sqlalchemy import func, select
+    from app.models.timesheet import TimesheetEntry
+    from app.models.completed_task import CompletedTask
+
+    today = date.today()
+
+    # --- Jira item-level split (from already-synced tickets) ---
+    pending, completed = [], []
+    for t in jira_tickets:
+        status = (t.get("status") or "").lower()
+        sp = t.get("story_points")
+        sp_txt = f", {sp} SP" if sp else ""
+        sprint = t.get("sprint_name")
+        sprint_txt = f", sprint: {sprint}" if sprint else ""
+        line = f"- {t.get('ticket_id')}: {t.get('summary')} (status: {t.get('status')}{sp_txt}{sprint_txt})"
+        (completed if status in _DONE_STATUSES else pending).append(line)
+
+    jira_pending_items = "\n".join(pending[:15]) or "None — no pending Jira tickets."
+    jira_completed_items = "\n".join(completed[:15]) or "None recorded."
+
+    # --- KPI item-level (reuse the service's KPI progress + definitions) ---
+    kpi_items_lines: list[str] = []
+    try:
+        from app.models.kpi import KPIQuarter, KPIDefinition, KPICompletion
+        q = await db.execute(
+            select(KPIQuarter)
+            .where(
+                KPIQuarter.is_active == True,  # noqa: E712
+                KPIQuarter.start_date <= today,
+                KPIQuarter.end_date >= today,
+            )
+            .order_by(KPIQuarter.start_date.desc())
+            .limit(1)
+        )
+        quarter = q.scalar_one_or_none()
+        if quarter:
+            kdefs = (
+                await db.execute(select(KPIDefinition).where(KPIDefinition.quarter_id == quarter.id))
+            ).scalars().all()
+            done_ids = {
+                c.kpi_id
+                for c in (
+                    await db.execute(
+                        select(KPICompletion).where(
+                            KPICompletion.user_id == user_id,
+                            KPICompletion.is_completed == True,  # noqa: E712
+                        )
+                    )
+                ).scalars().all()
+            }
+            for k in kdefs:
+                tag = "mandatory" if k.is_mandatory else "optional"
+                state = "completed" if k.id in done_ids else "pending"
+                kpi_items_lines.append(f"- {k.title} ({tag}, {state})")
+    except Exception:  # pragma: no cover - KPI context is best-effort
+        logger.warning("Could not build KPI item context for user %s", user_id)
+    kpi_items = "\n".join(kpi_items_lines[:20]) or "None — no KPIs configured for the active quarter."
+
+    # --- Today's real numbers ---
+    today_rows = (
+        await db.execute(
+            select(TimesheetEntry.source, func.sum(TimesheetEntry.hours))
+            .where(TimesheetEntry.user_id == user_id, TimesheetEntry.entry_date == today)
+            .group_by(TimesheetEntry.source)
+        )
+    ).all()
+    hours_today = sum(float(r[1] or 0) for r in today_rows)
+    meeting_hours_today = sum(
+        float(r[1] or 0) for r in today_rows if r[0] in ("teams_call", "calendar")
+    )
+    meeting_count_today = (
+        await db.execute(
+            select(func.count(TimesheetEntry.id)).where(
+                TimesheetEntry.user_id == user_id,
+                TimesheetEntry.entry_date == today,
+                TimesheetEntry.source.in_(("teams_call", "calendar")),
+            )
+        )
+    ).scalar() or 0
+    remaining_capacity = max(0.0, 8.0 - hours_today)
+
+    completed_today = (
+        await db.execute(
+            select(CompletedTask.title, CompletedTask.hours_worked)
+            .where(CompletedTask.user_id == user_id, CompletedTask.work_date == today)
+        )
+    ).all()
+    completed_today_txt = (
+        "\n".join(f"- {row[0]} ({float(row[1] or 0):.1f}h)" for row in completed_today[:10])
+        or "None logged yet today."
+    )
+
+    today_summary = (
+        f"- Logged today: {hours_today:.1f}h of 8h (remaining capacity: {remaining_capacity:.1f}h)\n"
+        f"- Meetings today: {meeting_count_today} ({meeting_hours_today:.1f}h)\n"
+        f"- Completed work today:\n{completed_today_txt}"
+    )
+
+    # --- Time by source (period-scoped, reuse dashboard util) ---
+    tbs_rows = (
+        await db.execute(
+            select(TimesheetEntry.source, func.sum(TimesheetEntry.hours))
+            .where(TimesheetEntry.user_id == user_id)
+            .group_by(TimesheetEntry.source)
+            .order_by(func.sum(TimesheetEntry.hours).desc())
+        )
+    ).all()
+    tbs_total = sum(float(r[1] or 0) for r in tbs_rows) or 1.0
+    time_by_source = (
+        "\n".join(
+            f"- {SOURCE_CONFIG.get(r[0], {}).get('label', r[0])}: {float(r[1] or 0):.1f}h "
+            f"({float(r[1] or 0) / tbs_total * 100:.0f}%)"
+            for r in tbs_rows
+        )
+        or "No time logged yet."
+    )
+
+    return {
+        "jira_pending_items": jira_pending_items,
+        "jira_completed_items": jira_completed_items,
+        "kpi_items": kpi_items,
+        "today_summary": today_summary,
+        "today": today.isoformat(),
+        "time_by_source": time_by_source,
+    }
 
 
 @router.post("/generate-ai-feedback", response_model=GenerateAIFeedbackResponse)
@@ -473,9 +637,14 @@ async def generate_ai_feedback(
 - Status: {kpi.status}"""
     
     score = dashboard.score_breakdown
-    
+
+    # Gather REAL item-level context (pending/completed Jira, KPI items,
+    # today's hours/meetings/completed work, time by source).
+    ctx = await _build_ai_context(user_id, db, dashboard, jira_tickets)
+
     # Build the prompt
     prompt_content = AI_FEEDBACK_PROMPT.format(
+        period=period,
         timesheet_summary=timesheet_summary,
         jira_summary=jira_summary,
         kpi_summary=kpi_summary,
@@ -484,6 +653,12 @@ async def generate_ai_feedback(
         kpi_score=score.kpi_progress,
         consistency_score=score.work_consistency,
         total_score=score.total,
+        jira_pending_items=ctx["jira_pending_items"],
+        jira_completed_items=ctx["jira_completed_items"],
+        kpi_items=ctx["kpi_items"],
+        today_summary=ctx["today_summary"],
+        today=ctx["today"],
+        time_by_source=ctx["time_by_source"],
     )
     
     # Call LLM
@@ -526,6 +701,7 @@ async def generate_ai_feedback(
         # Build response
         ai_feedback = AIFeedbackResponse(
             summary=parsed.get("summary", "Performance data analyzed."),
+            ai_priority=parsed.get("ai_priority"),
             strengths=parsed.get("strengths", []),
             areas_for_attention=parsed.get("areas_for_attention", []),
             upcoming_risks=parsed.get("upcoming_risks", []),

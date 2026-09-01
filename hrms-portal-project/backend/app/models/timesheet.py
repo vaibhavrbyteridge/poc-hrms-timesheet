@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Column, Date, DateTime, Enum, ForeignKey, Numeric, String
+from sqlalchemy import Column, Date, DateTime, Enum, ForeignKey, Index, Numeric, String
 from sqlalchemy.orm import relationship
 
 from app.database.base import Base, GUID
@@ -19,7 +19,8 @@ class TimesheetEntry(Base):
         GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
     entry_date = Column(Date, nullable=False, index=True)
-    jira_ref = Column(String(16), nullable=False)
+    # Nullable: not all work has a Jira ticket (standups, KPI work, manual docs).
+    jira_ref = Column(String(20), nullable=True)
     description = Column(String(500), nullable=False)
     hours = Column(Numeric(4, 2), nullable=False)
     status = Column(
@@ -32,6 +33,10 @@ class TimesheetEntry(Base):
     )
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_timesheet_user_date", "user_id", "entry_date"),
+    )
 
     # Relationships
     user = relationship("User", back_populates="timesheet_entries")

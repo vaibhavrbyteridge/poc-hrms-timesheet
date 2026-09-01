@@ -10,7 +10,7 @@ Flow: todo_tasks → user completes work → completed_tasks → log → timeshe
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, String, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Index, String, Text
 
 from app.database.base import Base, GUID
 
@@ -19,6 +19,10 @@ class CompletedTask(Base):
     """Completed work entry — tracks hours worked against a todo_task."""
 
     __tablename__ = "completed_tasks"
+
+    __table_args__ = (
+        Index("ix_completed_user_workdate", "user_id", "work_date"),
+    )
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     user_id = Column(GUID(), ForeignKey("users.id"), nullable=False, index=True)

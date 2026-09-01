@@ -7,4 +7,5 @@ export type { InputProps } from "./Input";
 export { Card, CardHeader, CardContent } from "./Card";
 export type { CardProps } from "./Card";
 
-export { Navigation } from "./Navigation";
+export { Sidebar } from "./Sidebar";
+export { Topbar } from "./Topbar";

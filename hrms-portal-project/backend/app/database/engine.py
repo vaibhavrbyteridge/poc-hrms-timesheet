@@ -221,6 +221,8 @@ async def verify_db_connection() -> None:
             import app.models.todo_task  # noqa: F401
             import app.models.completed_task  # noqa: F401
             import app.models.kpi  # noqa: F401
+            import app.models.outlook_email  # noqa: F401
+            import app.models.sync_run  # noqa: F401
 
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)

@@ -92,8 +92,40 @@ class Settings(BaseSettings):
     )
     ms_graph_base_url: str = Field(
         default="https://graph.microsoft.com/v1.0",
-        description="Microsoft Graph API base URL (use http://localhost:8001 for mock)",
+        description="Microsoft Graph API base URL. Use the real Graph URL for production.",
     )
+    ms_graph_redirect_uri: str = Field(
+        default="http://localhost:8080/api/microsoft/auth/callback",
+        description="OAuth2 redirect URI registered in the Entra app for the delegated auth-code flow.",
+    )
+    ms_graph_scopes: str = Field(
+        default="User.Read Calendars.Read Mail.Read offline_access",
+        description="Space-separated Microsoft Graph delegated scopes requested during OAuth.",
+    )
+    ms_graph_post_login_redirect: str = Field(
+        default="http://localhost:4000/",
+        description="Frontend URL to redirect the user to after OAuth callback completes.",
+    )
+
+    @property
+    def ms_graph_scopes_list(self) -> list[str]:
+        """Parse space-separated Graph scopes into a list."""
+        return [s.strip() for s in self.ms_graph_scopes.split() if s.strip()]
+
+    @property
+    def ms_graph_is_mock(self) -> bool:
+        """True when the configured Graph base URL points at a local mock service.
+
+        When False (real Graph), the app must never fall back to mock data and
+        must use real delegated OAuth tokens.
+        """
+        url = (self.ms_graph_base_url or "").lower()
+        return "localhost" in url or "127.0.0.1" in url
+
+    @property
+    def ms_graph_authority(self) -> str:
+        """Entra authority URL for the configured tenant."""
+        return f"https://login.microsoftonline.com/{self.ms_graph_tenant_id}"
 
     # Teams-HRMS Integration (optional - with defaults for local dev)
     bot_callback_url: str = Field(

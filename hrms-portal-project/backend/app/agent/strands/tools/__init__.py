@@ -27,6 +27,23 @@ from app.agent.strands.tools.timesheet_tools import (
     delete_all_from_timesheet,
 )
 from app.agent.strands.tools.kpi_tools import retrieve_kpi_data
+from app.agent.strands.tools.email_tools import (
+    get_today_emails,
+    get_week_emails,
+)
+from app.agent.strands.tools.work_tools import (
+    get_today_utilisation,
+    get_today_work,
+    get_daily_summary,
+    get_remaining_work,
+    record_work,
+    log_completed_work_to_timesheet,
+)
+from app.agent.strands.tools.sync_tools import (
+    sync_jira,
+    sync_outlook,
+    sync_calendar,
+)
 
 # All tools to be registered with the Strands agent
 ALL_TOOLS = [
@@ -38,15 +55,27 @@ ALL_TOOLS = [
     get_completed_tasks,
     retrieve_timesheet,
     retrieve_kpi_data,
+    get_today_emails,
+    get_week_emails,
+    get_today_utilisation,
+    get_today_work,
+    get_daily_summary,
+    get_remaining_work,
     # Write tools (require confirmation)
     create_manual_task,
     complete_task,
     update_task_hours,
+    record_work,
+    log_completed_work_to_timesheet,
     log_tasks_to_timesheet,
     log_specific_to_timesheet,
     delete_from_timesheet,
     delete_all_from_timesheet,
     refresh_tasks,
+    # Sync tools
+    sync_jira,
+    sync_outlook,
+    sync_calendar,
 ]
 
 __all__ = [
@@ -57,13 +86,24 @@ __all__ = [
     "get_completed_tasks",
     "retrieve_timesheet",
     "retrieve_kpi_data",
+    "get_today_emails",
+    "get_week_emails",
+    "get_today_utilisation",
+    "get_today_work",
+    "get_daily_summary",
+    "get_remaining_work",
     "create_manual_task",
     "complete_task",
     "update_task_hours",
+    "record_work",
+    "log_completed_work_to_timesheet",
     "log_tasks_to_timesheet",
     "log_specific_to_timesheet",
     "delete_from_timesheet",
     "delete_all_from_timesheet",
     "refresh_tasks",
+    "sync_jira",
+    "sync_outlook",
+    "sync_calendar",
     "ALL_TOOLS",
 ]

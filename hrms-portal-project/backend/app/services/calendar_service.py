@@ -49,6 +49,8 @@ class CalendarEvent:
     start_time: datetime
     end_time: datetime
     attendees: list[str] = field(default_factory=list)
+    is_online_meeting: bool = False
+    online_meeting_provider: str = ""
 
     def to_dict(self) -> dict:
         """Serialize to dictionary for caching and API responses."""
@@ -57,6 +59,8 @@ class CalendarEvent:
             "start_time": self.start_time.isoformat(),
             "end_time": self.end_time.isoformat(),
             "attendees": self.attendees,
+            "is_online_meeting": self.is_online_meeting,
+            "online_meeting_provider": self.online_meeting_provider,
         }
 
     @classmethod
@@ -67,6 +71,8 @@ class CalendarEvent:
             start_time=datetime.fromisoformat(data["start_time"]),
             end_time=datetime.fromisoformat(data["end_time"]),
             attendees=data.get("attendees", []),
+            is_online_meeting=data.get("is_online_meeting", False),
+            online_meeting_provider=data.get("online_meeting_provider", ""),
         )
 
 
@@ -270,45 +276,57 @@ class CalendarService:
             CalendarOAuthError: If OAuth token is expired/invalid (401).
             CalendarApiError: On connection errors or other API errors.
         """
-        # Build the calendarView URL with datetime parameters
-        start_datetime = datetime.combine(start, datetime.min.time()).isoformat()
-        end_datetime = datetime.combine(end + timedelta(days=1), datetime.min.time()).isoformat()
-
-        # Use configured Graph URL (supports mock at localhost:8001)
-        graph_base_url = getattr(self.settings, 'ms_graph_base_url', MS_GRAPH_BASE_URL)
+        graph_base_url = getattr(self.settings, "ms_graph_base_url", MS_GRAPH_BASE_URL)
         is_mock = "localhost" in graph_base_url or "127.0.0.1" in graph_base_url
 
-        if is_mock:
-            # Mock Graph API uses /me/events endpoint
-            url = f"{graph_base_url}/me/events"
-            params = {
-                "$top": "100",
-            }
-        else:
-            url = f"{graph_base_url}/me/calendarView"
-            params = {
-                "startDateTime": start_datetime,
-                "endDateTime": end_datetime,
-                "$select": "subject,start,end,attendees",
-                "$top": "100",
-                "$orderby": "start/dateTime",
-            }
-
-        # Get OAuth token (skip for mock)
-        headers = {"Accept": "application/json"}
+        # ------------------------------------------------------------------ #
+        # REAL Microsoft Graph path (delegated OAuth token per user).
+        # This is the default and only path when real Graph is configured.
+        # ------------------------------------------------------------------ #
         if not is_mock:
-            access_token = await self._get_user_token(user_id)
-            headers["Authorization"] = f"Bearer {access_token}"
-            headers["Prefer"] = 'outlook.timezone="UTC"'
-        else:
-            headers["Authorization"] = "Bearer mock-token"
+            from app.database.engine import get_async_session
+            from app.services.microsoft_auth_service import MicrosoftAuthService
+            from app.services.microsoft_graph_service import (
+                GraphAuthError,
+                GraphApiError,
+                MicrosoftGraphService,
+            )
+
+            graph = MicrosoftGraphService(settings=self.settings)
+            try:
+                async with get_async_session() as session:
+                    auth = MicrosoftAuthService(
+                        settings=self.settings, db=session, graph=graph
+                    )
+                    token = await auth.load_token(user_id)
+                    await session.commit()  # persist any refreshed token
+                raw_items = await graph.get_calendar_view(token, start, end)
+            except GraphAuthError as e:
+                # Never fall back to mock data — surface a clear auth error.
+                raise CalendarOAuthError(str(e)) from e
+            except GraphApiError as e:
+                raise CalendarApiError(str(e)) from e
+
+            return self._parse_response({"value": raw_items})
+
+        # ------------------------------------------------------------------ #
+        # MOCK path — retained ONLY for explicit local development against the
+        # Teams-replica mock Graph. Never used when real Graph is configured.
+        # ------------------------------------------------------------------ #
+        logger.warning(
+            "CalendarService is using the MOCK Graph endpoint at %s. "
+            "This path must not be used with real Microsoft data.",
+            graph_base_url,
+        )
+        url = f"{graph_base_url}/me/events"
+        params = {"$top": "100"}
+        headers = {
+            "Accept": "application/json",
+            "Authorization": "Bearer mock-token",
+        }
 
         try:
-            response = await self.http_client.get(
-                url,
-                params=params,
-                headers=headers,
-            )
+            response = await self.http_client.get(url, params=params, headers=headers)
         except httpx.TimeoutException as e:
             raise CalendarApiError(f"MS Graph API request timed out: {e}") from e
         except httpx.ConnectError as e:
@@ -316,12 +334,10 @@ class CalendarService:
         except httpx.RequestError as e:
             raise CalendarApiError(f"MS Graph API request failed: {e}") from e
 
-        # Handle OAuth errors (Req 9.6) - no retry
         if response.status_code == 401:
             raise CalendarOAuthError(
                 "OAuth token is expired or invalid. Re-authentication is required."
             )
-
         if response.status_code != 200:
             raise CalendarApiError(
                 f"MS Graph API returned status {response.status_code}: "
@@ -423,12 +439,20 @@ class CalendarService:
                 if email:
                     attendees.append(email)
 
+            # Detect online / Teams meetings from Graph event data (Section 4).
+            is_online = bool(item.get("isOnlineMeeting")) or bool(
+                item.get("onlineMeeting")
+            )
+            provider = item.get("onlineMeetingProvider", "") or ""
+
             events.append(
                 CalendarEvent(
                     name=name,
                     start_time=start_time,
                     end_time=end_time,
                     attendees=attendees,
+                    is_online_meeting=is_online,
+                    online_meeting_provider=provider,
                 )
             )
 
@@ -501,6 +525,8 @@ class CalendarService:
                             start_time=segment_start,
                             end_time=segment_end,
                             attendees=event.attendees,
+                            is_online_meeting=event.is_online_meeting,
+                            online_meeting_provider=event.online_meeting_provider,
                         )
                         if current_day in result:
                             result[current_day].append(segment)

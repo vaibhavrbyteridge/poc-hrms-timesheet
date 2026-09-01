@@ -26,6 +26,11 @@ PUBLIC_PATHS = {
     "/api/openapi.json",
     "/api/redoc",
     "/api/teams/messages",  # Teams webhook has its own auth
+    # Microsoft OAuth redirect endpoints — the browser hits these during the
+    # sign-in dance without an HRMS Authorization header. The HRMS user id is
+    # carried in the signed OAuth `state` param instead.
+    "/api/microsoft/auth/login",
+    "/api/microsoft/auth/callback",
 }
 
 # Paths that require admin role

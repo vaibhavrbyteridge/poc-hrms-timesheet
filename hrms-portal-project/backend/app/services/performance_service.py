@@ -95,6 +95,7 @@ class CombinedProgress:
 class AIFeedback:
     """AI-generated performance feedback."""
     summary: str = ""
+    ai_priority: Optional[str] = None
     strengths: List[str] = field(default_factory=list)
     areas_for_attention: List[str] = field(default_factory=list)
     upcoming_risks: List[str] = field(default_factory=list)
@@ -444,34 +445,42 @@ class PerformanceService:
             timesheet_score = min(ts_score + consistency_bonus, 25)
         else:
             timesheet_score = 0
-        
+
         # Jira completion (25 points max)
         jira_score = (jira_progress.completion_rate / 100) * 25
-        
+
         # KPI progress (25 points max)
         kpi_score = (kpi_progress.progress_percentage / 100) * 25
-        
-        # Work consistency (15 points max)
-        consistency_score = 15.0
-        if work_util.underutilized_days > 0:
-            consistency_score -= min(work_util.underutilized_days * 2, 7)
-        if work_util.overworked_days > 0:
-            consistency_score -= min(work_util.overworked_days * 1.5, 5)
-        consistency_score = max(consistency_score, 0)
 
+        # Work consistency (15 points max).
+        # IMPORTANT: "no data" is NOT "perfect consistency". If the user logged
+        # no work in the period, consistency is 0 — a full 15/15 must be EARNED
+        # by actually working days, not by the absence of bad days.
+        if work_util.days_worked <= 0 or work_util.total_hours_logged <= 0:
+            consistency_score = 0.0
+        else:
+            consistency_score = 15.0
+            if work_util.underutilized_days > 0:
+                consistency_score -= min(work_util.underutilized_days * 2, 7)
+            if work_util.overworked_days > 0:
+                consistency_score -= min(work_util.overworked_days * 1.5, 5)
+            consistency_score = max(consistency_score, 0)
 
-        # Manager rating (10 points max)
-        manager_score = self.manager_rating  # Expected 0-10
-        
-        total = timesheet_score + jira_score + kpi_score + consistency_score + manager_score
-        
+        # Manager rating is NOT tracked in this POC. Rather than show a
+        # misleading 0/10 (which implies the manager rated the employee zero),
+        # we EXCLUDE it from scoring and redistribute its weight by scaling the
+        # remaining 90 achievable points up to a 0-100 total. The manager_rating
+        # field is reported as 0 but does not penalize the total.
+        raw = timesheet_score + jira_score + kpi_score + consistency_score  # out of 90
+        total = raw * (100.0 / 90.0)
+
         return ScoreBreakdown(
             timesheet_compliance=round(timesheet_score, 1),
             jira_completion=round(jira_score, 1),
             kpi_progress=round(kpi_score, 1),
             work_consistency=round(consistency_score, 1),
-            manager_rating=round(manager_score, 1),
-            total=round(total, 1)
+            manager_rating=0.0,
+            total=round(min(total, 100.0), 1),
         )
 
     def _determine_overall_status(
@@ -584,19 +593,17 @@ class PerformanceService:
         """Generate prioritized list of next actions."""
         actions: List[NextAction] = []
         priority = 1
-        
-        # Check for critical timesheet gaps (today or yesterday)
-        today = date.today()
-        hours_today = work_util.total_hours_logged  # Simplified - would need daily breakdown
-        
+
+        # Timesheet gap for the selected period (not "today" — we don't have a
+        # per-day breakdown here, so we phrase it as a period gap, not a daily one).
         if work_util.total_hours_logged < work_util.expected_hours * 0.5:
             actions.append(NextAction(
                 priority=priority,
                 category="timesheet",
                 title="Log Missing Timesheet Hours",
-                description=f"You have {work_util.expected_hours - work_util.total_hours_logged:.1f}h gap. Complete your timesheet entries.",
+                description=f"You have a {work_util.expected_hours - work_util.total_hours_logged:.1f}h gap this period. Complete your timesheet entries.",
                 urgency="high",
-                due_info="Today"
+                due_info="This period"
             ))
             priority += 1
 

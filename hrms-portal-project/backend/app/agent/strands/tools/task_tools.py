@@ -37,132 +37,34 @@ def get_active_tasks() -> str:
     """
     ctx = get_user_context()
     user_id = ctx.user_id
-    
-    logger.info("get_active_tasks called for user=%s — syncing from all sources", user_id)
-    
+    target = ctx.target_date
+
+    logger.info("get_active_tasks called for user=%s — syncing then summarising", user_id)
+
     try:
-        # First, sync fresh data from all external sources (Jira, Calendar, Teams)
-        sync_result = run_async(_sync_and_load_tasks(user_id))
-        
-        tasks = sync_result.get("tasks", [])
-        sync_info = sync_result.get("sync", {})
-        
-        if not tasks:
+        # Sync fresh data from external sources (Jira, Calendar, Teams) so the
+        # todo list is current, then return the ONE canonical daily summary
+        # (pending vs completed vs meetings, correctly deduplicated).
+        try:
+            run_async(_sync_tasks(user_id))
+        except Exception as e:  # noqa: BLE001 - sync is best-effort
+            logger.warning("Sync during get_active_tasks failed (using cached): %s", e)
+
+        from app.agent.strands.tools.work_tools import _daily_summary, _format_summary
+
+        summary = run_async(_daily_summary(user_id, target))
+        # If truly nothing anywhere, give a helpful nudge.
+        if (
+            not summary.get("pending_tasks")
+            and not summary.get("pending_meetings")
+            and not summary.get("completed_work")
+            and not summary.get("attended_meetings")
+        ):
             return (
-                "No tasks found from any source (Jira, Calendar, Teams). "
-                "You can tell me about work you did and I'll add it manually."
+                "Nothing found for today from Jira, Calendar, or Teams. "
+                "Tell me what you worked on and I'll record it."
             )
-        
-        # Group tasks by category
-        meetings = []
-        development = []
-        other = []
-        
-        for task in tasks:
-            category = task.get("category", "").lower()
-            if category == "meeting":
-                meetings.append(task)
-            elif category in ("development", "code_review"):
-                development.append(task)
-            else:
-                other.append(task)
-        
-        # Format output
-        lines = []
-        total_hours = 0.0
-        logged_hours = 0.0
-        meeting_hours = 0.0
-        dev_hours = 0.0
-        other_hours = 0.0
-        
-        def format_task(t, category_bucket=None):
-            nonlocal total_hours, logged_hours, meeting_hours, dev_hours, other_hours
-            title = t.get("title", "Task")
-            status = t.get("status", "active")
-            hours = t.get("estimated_hours") or t.get("actual_hours") or 0
-            logged = t.get("logged_to_timesheet", False)
-            jira_ref = t.get("jira_ref", "")
-            
-            status_icon = "✅" if status == "completed" else "📋"
-            logged_flag = " ✓ logged" if logged else ""
-            hours_str = f" — {hours} h" if hours else ""
-            
-            if hours and not logged:
-                total_hours += hours
-            if hours and logged:
-                logged_hours += hours
-            
-            # Track per-category hours
-            if hours and category_bucket == "meeting":
-                meeting_hours += hours
-            elif hours and category_bucket == "dev":
-                dev_hours += hours
-            elif hours:
-                other_hours += hours
-            
-            # Format the reference tag
-            ref_tag = f"**{jira_ref}** – " if jira_ref else ""
-            # Clean title if it already contains the jira ref
-            clean_title = title
-            if jira_ref and title.startswith(f"[{jira_ref}]"):
-                clean_title = title[len(f"[{jira_ref}]"):].strip()
-            
-            return f"{status_icon} {ref_tag}{clean_title}{hours_str}{logged_flag}"
-        
-        # Header
-        from datetime import date as date_type
-        today_str = date_type.today().strftime("%A, %d %B %Y")
-        lines.append(f"**Here's your work overview for today ({today_str}):**\n")
-        
-        if meetings:
-            section_hours = sum(
-                (t.get("estimated_hours") or t.get("actual_hours") or 0) for t in meetings
-            )
-            lines.append(f"**🗓 Meetings** ({section_hours:.1f} h)")
-            for t in meetings:
-                lines.append(f"  • {format_task(t, 'meeting')}")
-            lines.append("")
-        
-        if development:
-            section_hours = sum(
-                (t.get("estimated_hours") or t.get("actual_hours") or 0) for t in development
-            )
-            lines.append(f"**💻 Development** ({section_hours:.1f} h)")
-            for t in development:
-                lines.append(f"  • {format_task(t, 'dev')}")
-            lines.append("")
-        
-        if other:
-            section_hours = sum(
-                (t.get("estimated_hours") or t.get("actual_hours") or 0) for t in other
-            )
-            lines.append(f"**📂 Other Activities** ({section_hours:.1f} h)")
-            for t in other:
-                lines.append(f"  • {format_task(t, 'other')}")
-            lines.append("")
-        
-        # Summary box
-        total_identified = total_hours + logged_hours
-        remaining = max(8.0 - total_identified, 0)
-        
-        lines.append("───────────────────────────")
-        lines.append(f"**📊 Summary**")
-        lines.append(f"  • Total identified work: **{total_identified:.1f} h**")
-        lines.append(f"  • Already logged: {logged_hours:.1f} h")
-        lines.append(f"  • Not yet logged: {total_hours:.1f} h")
-        
-        if remaining > 0:
-            lines.append(f"  • Gap to 8 h target: {remaining:.1f} h")
-            if total_identified >= 6:
-                lines.append(f"  • Utilisation: **Good** ✓")
-            else:
-                lines.append(f"  • Utilisation: **Under-utilised** ⚠️")
-        else:
-            lines.append(f"  • Utilisation: **On target** ✓")
-        lines.append("───────────────────────────")
-        
-        return "\n".join(lines)
-        
+        return _format_summary(summary, target)
     except Exception as e:
         logger.error("Failed to load tasks: %s", e, exc_info=True)
         return f"Unable to retrieve tasks: {str(e)}"
@@ -304,36 +206,40 @@ def complete_task(
     """
     ctx = get_user_context()
     user_id = ctx.user_id
-    
+    target = ctx.target_date
+
     logger.info(
         "complete_task called for user=%s: identifier='%s', hours=%s",
         user_id, task_identifier, hours
     )
-    
+
     try:
-        result = run_async(
-            _complete_task(user_id, task_identifier, hours)
-        )
-        
-        if not result.get("found"):
+        # Resolve the task first so we can default hours to its estimate and
+        # give a clear not-found message.
+        found = run_async(_lookup_task(user_id, task_identifier))
+        if not found:
             return f"⚠️ Could not find task matching '{task_identifier}'."
-        
-        task_title = result.get("title", task_identifier)
-        actual_hours = result.get("hours", hours or 0)
-        status = result.get("status", "completed")
-        
-        if status == "active":
-            # Partial completion
-            total_done = result.get("hours_worked_total", actual_hours)
-            estimated = result.get("estimated_hours", 0)
-            remaining = max(estimated - total_done, 0)
-            return (
-                f"✅ Logged {actual_hours}h on '{task_title}'. "
-                f"Progress: {total_done:.1f}h/{estimated:.1f}h ({remaining:.1f}h remaining)"
+
+        effective_hours = hours if hours is not None else (found.get("estimated_hours") or 1.0)
+
+        # Delegate to the SINGLE canonical work path so the completed work is
+        # recorded in completed_tasks (counted once in utilisation) and the task
+        # is marked completed — consistent with record_work.
+        from app.agent.strands.tools.work_tools import _record_work
+
+        result = run_async(
+            _record_work(
+                user_id, target,
+                task_identifier=task_identifier,
+                title=None,
+                hours=effective_hours,
+                category=found.get("category"),
+                jira_ref=found.get("jira_ref"),
+                mark_completed=True,
             )
-        
-        return f"✅ Completed '{task_title}' — {actual_hours}h logged"
-        
+        )
+        task_title = result.get("title", task_identifier)
+        return f"✅ Completed '{task_title}' — {effective_hours:.2f}h recorded for today."
     except Exception as e:
         logger.error("Failed to complete task: %s", e, exc_info=True)
         return f"❌ Failed to complete task: {str(e)}"
@@ -602,6 +508,26 @@ async def _find_similar_task(session, user_id, title, jira_ref):
             return result.scalars().first()
     
     return None
+
+
+async def _lookup_task(user_id, identifier) -> dict | None:
+    """Return a light dict for a matched task (or None) for the caller to use."""
+    from app.database.engine import get_async_session
+
+    if not identifier:
+        return None
+    async with get_async_session() as session:
+        task = await _find_task_by_identifier(session, user_id, identifier)
+        if not task:
+            return None
+        return {
+            "id": str(task.id),
+            "title": task.title,
+            "jira_ref": task.jira_ref,
+            "category": task.category,
+            "estimated_hours": task.estimated_hours,
+            "status": task.status,
+        }
 
 
 async def _complete_task(user_id, identifier, hours) -> dict:

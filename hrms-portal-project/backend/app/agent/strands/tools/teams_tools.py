@@ -96,17 +96,54 @@ def get_teams_meetings(target_date: Optional[str] = None) -> str:
 
 
 async def _fetch_teams_meetings(user_id: str, target_date: str) -> list[dict]:
-    """Internal async function to fetch Teams meetings.
-    
-    Uses the existing teams_agent fetch function for consistency.
+    """Fetch Teams meetings from the user's REAL Microsoft 365 calendar.
+
+    Teams meetings are detected as online meetings on the calendar (isOnlineMeeting
+    / onlineMeeting from Microsoft Graph). This replaces the previous mock Teams
+    data path while preserving the shape expected by the formatter above:
+    each dict has meeting_name, duration_minutes, and start_time.
     """
+    from datetime import date as date_type
+    from uuid import UUID
+
     try:
-        from app.agent.nodes.teams_agent import _fetch_teams_meetings as fetch_teams
-        return await fetch_teams(user_id, target_date)
-    except ImportError:
-        # Fallback if teams_agent is removed
-        logger.warning("teams_agent not available, returning empty list")
-        return []
+        from app.services.calendar_service import CalendarService
+        from app.config import get_settings
+
+        settings = get_settings()
+        calendar_service = CalendarService(settings=settings)
+        target = date_type.fromisoformat(target_date)
+        events = await calendar_service.get_events(
+            user_id=UUID(str(user_id)), start=target, end=target
+        )
+
+        meetings: list[dict] = []
+        for event in events:
+            e = event.to_dict() if hasattr(event, "to_dict") else event
+            if not e.get("is_online_meeting"):
+                continue
+
+            duration_minutes = 0
+            start_str = e.get("start_time", "")
+            end_str = e.get("end_time", "")
+            try:
+                from datetime import datetime as _dt
+
+                if start_str and end_str:
+                    start_dt = _dt.fromisoformat(start_str)
+                    end_dt = _dt.fromisoformat(end_str)
+                    duration_minutes = int((end_dt - start_dt).total_seconds() / 60)
+            except (ValueError, TypeError):
+                pass
+
+            meetings.append(
+                {
+                    "meeting_name": e.get("name", "Teams Meeting"),
+                    "duration_minutes": duration_minutes,
+                    "start_time": start_str,
+                }
+            )
+        return meetings
     except Exception as e:
-        logger.error("Teams fetch failed: %s", e)
+        logger.error("Teams (from calendar) fetch failed: %s", e)
         return []

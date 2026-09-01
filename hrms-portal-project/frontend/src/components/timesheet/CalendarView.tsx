@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Button } from "@/components/ui";
+import { StatusPill } from "@/components/shell/ui";
 
 interface CalendarViewProps {
   selectedDate: Date;
@@ -15,26 +15,26 @@ function getDaysInMonth(year: number, month: number): number {
 }
 
 function getFirstDayOfMonth(year: number, month: number): number {
-  // Returns 0 for Sunday, 1 for Monday, etc.
   const day = new Date(year, month, 1).getDay();
-  // Convert to Monday = 0, Sunday = 6
-  return day === 0 ? 6 : day - 1;
-}
-
-function formatDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return day === 0 ? 6 : day - 1; // Monday = 0
 }
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December"
+  "July", "August", "September", "October", "November", "December",
 ];
+const DAY_NAMES = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
+const ChevronLeft = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
+    <path d="M15 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+const ChevronRight = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
+    <path d="M9 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 export function CalendarView({
   selectedDate,
   onDateSelect,
@@ -45,66 +45,44 @@ export function CalendarView({
   const [viewMonth, setViewMonth] = useState(selectedDate.getMonth());
 
   const today = useMemo(() => new Date(), []);
-  const todayKey = formatDateKey(today);
+  const todayKey = keyOf(today.getFullYear(), today.getMonth() + 1, today.getDate());
 
   const daysInMonth = getDaysInMonth(viewYear, viewMonth);
   const firstDayOffset = getFirstDayOfMonth(viewYear, viewMonth);
 
-  // Calculate weeks for the calendar grid
   const weeks = useMemo(() => {
     const result: (number | null)[][] = [];
-    let currentWeek: (number | null)[] = [];
-
-    // Add empty cells for days before the first of the month
-    for (let i = 0; i < firstDayOffset; i++) {
-      currentWeek.push(null);
-    }
-
-    // Add days of the month
-    for (let day = 1; day <= daysInMonth; day++) {
-      currentWeek.push(day);
-      if (currentWeek.length === 7) {
-        result.push(currentWeek);
-        currentWeek = [];
+    let week: (number | null)[] = [];
+    for (let i = 0; i < firstDayOffset; i++) week.push(null);
+    for (let d = 1; d <= daysInMonth; d++) {
+      week.push(d);
+      if (week.length === 7) {
+        result.push(week);
+        week = [];
       }
     }
-
-    // Fill remaining cells in the last week
-    if (currentWeek.length > 0) {
-      while (currentWeek.length < 7) {
-        currentWeek.push(null);
-      }
-      result.push(currentWeek);
+    if (week.length > 0) {
+      while (week.length < 7) week.push(null);
+      result.push(week);
     }
-
     return result;
   }, [daysInMonth, firstDayOffset]);
 
-  function handlePrevMonth() {
-    let newMonth = viewMonth - 1;
-    let newYear = viewYear;
-    if (newMonth < 0) {
-      newMonth = 11;
-      newYear -= 1;
-    }
-    setViewMonth(newMonth);
-    setViewYear(newYear);
-    onMonthChange?.(newYear, newMonth);
+  function keyOfDay(day: number) {
+    return keyOf(viewYear, viewMonth + 1, day);
   }
 
-  function handleNextMonth() {
-    let newMonth = viewMonth + 1;
-    let newYear = viewYear;
-    if (newMonth > 11) {
-      newMonth = 0;
-      newYear += 1;
-    }
-    setViewMonth(newMonth);
-    setViewYear(newYear);
-    onMonthChange?.(newYear, newMonth);
+  function changeMonth(delta: number) {
+    let m = viewMonth + delta;
+    let y = viewYear;
+    if (m < 0) { m = 11; y -= 1; }
+    if (m > 11) { m = 0; y += 1; }
+    setViewMonth(m);
+    setViewYear(y);
+    onMonthChange?.(y, m);
   }
 
-  function handleGoToToday() {
+  function goToToday() {
     const now = new Date();
     setViewYear(now.getFullYear());
     setViewMonth(now.getMonth());
@@ -112,156 +90,122 @@ export function CalendarView({
     onMonthChange?.(now.getFullYear(), now.getMonth());
   }
 
-  function handleDayClick(day: number) {
-    const date = new Date(viewYear, viewMonth, day);
-    onDateSelect(date);
-  }
+  const isWeekend = (dayIdx: number) => dayIdx === 5 || dayIdx === 6;
+  const isSelected = (day: number) =>
+    selectedDate.getFullYear() === viewYear &&
+    selectedDate.getMonth() === viewMonth &&
+    selectedDate.getDate() === day;
+  const isToday = (day: number) => keyOfDay(day) === todayKey;
 
-  function isWeekend(dayOfWeek: number): boolean {
-    // In our grid: 5 = Saturday, 6 = Sunday
-    return dayOfWeek === 5 || dayOfWeek === 6;
-  }
-
-  function isSelected(day: number): boolean {
-    return (
-      selectedDate.getFullYear() === viewYear &&
-      selectedDate.getMonth() === viewMonth &&
-      selectedDate.getDate() === day
-    );
-  }
-
-  function isToday(day: number): boolean {
-    const dateKey = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    return dateKey === todayKey;
-  }
-
-  function getDateEntry(day: number): { totalHours: number; entryCount: number } | undefined {
-    const dateKey = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    return entriesByDate[dateKey];
-  }
-
-  function getHoursBadgeColor(hours: number): string {
-    if (hours >= 8) return "bg-green-500 text-white";
-    if (hours >= 6) return "bg-yellow-500 text-white";
-    if (hours > 0) return "bg-orange-500 text-white";
-    return "";
+  function hoursTone(h: number): "success" | "warning" | "neutral" | null {
+    if (h >= 8) return "success";
+    if (h >= 6) return "warning";
+    if (h > 0) return "neutral";
+    return null;
   }
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
-      {/* Header with month navigation */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-        <div className="flex items-center gap-3">
+    <section className="ds-card">
+      {/* Header */}
+      <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: "var(--border)" }}>
+        <div className="flex items-center gap-2">
           <button
-            onClick={handlePrevMonth}
-            className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-full transition-colors"
+            onClick={() => changeMonth(-1)}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--page-bg)] hover:text-[var(--text-primary)] transition-colors"
             aria-label="Previous month"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
+            {ChevronLeft}
           </button>
-          <h2 className="text-lg font-semibold text-navy-900 min-w-[180px]">
+          <h2 className="min-w-[150px] text-center text-[18px] font-semibold text-[var(--text-primary)]">
             {MONTH_NAMES[viewMonth]}, {viewYear}
           </h2>
           <button
-            onClick={handleNextMonth}
-            className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-full transition-colors"
+            onClick={() => changeMonth(1)}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--page-bg)] hover:text-[var(--text-primary)] transition-colors"
             aria-label="Next month"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
+            {ChevronRight}
           </button>
         </div>
-        <div className="flex items-center gap-4">
-          <Button variant="secondary" size="sm" onClick={handleGoToToday}>
-            Current
-          </Button>
-          <div className="flex items-center gap-4 text-xs text-gray-500">
-            <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-gray-100 border border-gray-300"></span>
-              Non-working days
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-primary-100 border border-primary-400"></span>
-              Today
-            </span>
-          </div>
-        </div>
+        <button onClick={goToToday} className="ds-btn-outline h-8 text-xs">
+          Today
+        </button>
       </div>
 
-      {/* Calendar grid */}
-      <div className="p-4">
-        {/* Day headers */}
-        <div className="grid grid-cols-7 mb-2 border-b border-gray-100 pb-2">
+      {/* Legend */}
+      <div className="flex items-center gap-4 px-5 pt-3 text-[11px] text-[var(--text-secondary)]">
+        <LegendDot label="Today" ring />
+        <LegendDot label="Selected" fill="var(--accent-500)" />
+        <LegendDot label="Non-working day" fill="#D9DEE9" />
+      </div>
+
+      {/* Grid */}
+      <div className="p-4 pt-3">
+        <div className="grid grid-cols-7 border-b pb-2 mb-1" style={{ borderColor: "var(--border)" }}>
           {DAY_NAMES.map((name, idx) => (
             <div
               key={name}
-              className={`text-center text-sm font-medium py-2 ${
-                isWeekend(idx) ? "text-gray-400" : "text-gray-600"
-              }`}
+              className="text-center text-[11px] font-medium uppercase tracking-wide py-1"
+              style={{ color: isWeekend(idx) ? "#A6AEC0" : "var(--text-secondary)" }}
             >
               {name}
             </div>
           ))}
         </div>
 
-        {/* Weeks */}
         <div className="space-y-1">
-          {weeks.map((week, weekIdx) => (
-            <div key={weekIdx} className="grid grid-cols-7 gap-1">
-              {week.map((day, dayIdx) => {
+          {weeks.map((week, wi) => (
+            <div key={wi} className="grid grid-cols-7 gap-1">
+              {week.map((day, di) => {
                 if (day === null) {
-                  return (
-                    <div
-                      key={`empty-${dayIdx}`}
-                      className="h-20 rounded-md bg-gray-50/50"
-                    />
-                  );
+                  return <div key={`e-${di}`} className="h-[88px] rounded-md" style={{ background: "var(--page-bg)" }} />;
                 }
-
-                const entry = getDateEntry(day);
+                const entry = entriesByDate[keyOfDay(day)];
                 const selected = isSelected(day);
                 const todayFlag = isToday(day);
-                const weekend = isWeekend(dayIdx);
+                const weekend = isWeekend(di);
+                const tone = entry ? hoursTone(entry.totalHours) : null;
+
+                const style: React.CSSProperties = {};
+                if (selected) {
+                  style.background = "var(--accent-50)";
+                } else if (weekend) {
+                  style.background = "var(--page-bg)";
+                } else {
+                  style.background = "var(--surface)";
+                }
+                if (todayFlag) {
+                  style.boxShadow = "inset 0 0 0 1.5px var(--accent-500)";
+                }
 
                 return (
                   <button
                     key={day}
-                    onClick={() => handleDayClick(day)}
-                    className={`
-                      h-20 rounded-md border-2 text-left p-2 transition-all relative
-                      hover:border-primary-400 hover:shadow-md
-                      focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1
-                      ${selected ? "border-primary-600 bg-primary-50 shadow-sm" : "border-transparent"}
-                      ${todayFlag && !selected ? "border-primary-300 bg-primary-50/50" : ""}
-                      ${weekend ? "bg-gray-50" : "bg-white hover:bg-gray-50/50"}
-                    `}
-                    aria-label={`${MONTH_NAMES[viewMonth]} ${day}, ${viewYear}${entry ? `, ${entry.totalHours} hours logged` : ""}`}
+                    onClick={() => onDateSelect(new Date(viewYear, viewMonth, day))}
+                    className="h-[88px] rounded-md border p-2 text-left transition-colors hover:bg-[var(--accent-50)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)]"
+                    style={{ ...style, borderColor: selected ? "var(--accent-500)" : "var(--border)" }}
                     aria-pressed={selected}
+                    aria-label={`${MONTH_NAMES[viewMonth]} ${day}, ${viewYear}${entry ? `, ${entry.totalHours} hours` : ""}`}
                   >
-                    <div className="flex flex-col h-full">
+                    <div className="flex h-full flex-col">
                       <span
-                        className={`text-sm font-medium ${
-                          todayFlag
-                            ? "text-primary-700 font-bold"
+                        className="text-sm font-medium tabular-nums"
+                        style={{
+                          color: selected
+                            ? "var(--accent-600)"
+                            : todayFlag
+                            ? "var(--accent-500)"
                             : weekend
-                            ? "text-gray-400"
-                            : "text-gray-700"
-                        }`}
+                            ? "#A6AEC0"
+                            : "var(--text-primary)",
+                          fontWeight: todayFlag ? 700 : 500,
+                        }}
                       >
                         {day}
                       </span>
-                      {entry && entry.totalHours > 0 && (
+                      {tone && entry && (
                         <div className="mt-auto">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${getHoursBadgeColor(
-                              entry.totalHours
-                            )}`}
-                          >
-                            {entry.totalHours}h
-                          </span>
+                          <StatusPill tone={tone}>{entry.totalHours}h</StatusPill>
                         </div>
                       )}
                     </div>
@@ -272,6 +216,26 @@ export function CalendarView({
           ))}
         </div>
       </div>
-    </div>
+    </section>
+  );
+}
+
+function keyOf(y: number, m: number, d: number) {
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+function LegendDot({ label, fill, ring }: { label: string; fill?: string; ring?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        className="inline-block h-2.5 w-2.5 rounded-full"
+        style={
+          ring
+            ? { boxShadow: "inset 0 0 0 1.5px var(--accent-500)" }
+            : { background: fill }
+        }
+      />
+      {label}
+    </span>
   );
 }

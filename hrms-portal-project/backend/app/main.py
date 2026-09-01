@@ -72,22 +72,59 @@ async def _apply_schema_migrations():
 
     logger = logging.getLogger("app.startup")
 
-    migrations = [
+    # Add-column migrations: (table, column, ADD COLUMN sql)
+    add_column_migrations = [
         ("todo_tasks", "hours_worked_total", "ALTER TABLE todo_tasks ADD COLUMN hours_worked_total FLOAT DEFAULT 0.0"),
     ]
 
+    # Column-alter migrations run unconditionally but are idempotent for MySQL.
+    # Make timesheet_entries.jira_ref nullable + widen to VARCHAR(20) so work
+    # without a Jira ticket (standups, KPI, manual docs) can be logged.
+    alter_migrations = [
+        ("timesheet_entries.jira_ref -> VARCHAR(20) NULL",
+         "ALTER TABLE timesheet_entries MODIFY COLUMN jira_ref VARCHAR(20) NULL"),
+    ]
+
+    def _is_mysql(url: str) -> bool:
+        return "mysql" in (url or "").lower()
+
+    try:
+        from app.config import get_settings
+        is_mysql = _is_mysql(get_settings().database_url)
+    except Exception:
+        is_mysql = False
+
     try:
         async with get_async_session() as session:
-            for table, column, sql in migrations:
+            # Column existence check differs by dialect.
+            for table, column, sql in add_column_migrations:
                 try:
-                    # Check if column exists
-                    result = await session.execute(text(f"PRAGMA table_info({table})"))
-                    columns = [row[1] for row in result.fetchall()]
+                    if is_mysql:
+                        result = await session.execute(
+                            text(
+                                "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+                                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t"
+                            ),
+                            {"t": table},
+                        )
+                        columns = [row[0] for row in result.fetchall()]
+                    else:
+                        result = await session.execute(text(f"PRAGMA table_info({table})"))
+                        columns = [row[1] for row in result.fetchall()]
                     if column not in columns:
                         await session.execute(text(sql))
                         logger.info("Migration: added column '%s' to '%s'", column, table)
                 except Exception as e:
                     logger.debug("Migration check for %s.%s: %s", table, column, e)
+
+            # MODIFY COLUMN is MySQL-specific; SQLite is nullable-flexible already.
+            if is_mysql:
+                for label, sql in alter_migrations:
+                    try:
+                        await session.execute(text(sql))
+                        logger.info("Migration applied: %s", label)
+                    except Exception as e:
+                        logger.debug("Alter migration skipped (%s): %s", label, e)
     except Exception as e:
         logger.warning("Schema migration failed: %s", e)
 
@@ -193,7 +230,9 @@ def create_app() -> FastAPI:
     from app.routers.health import router as health_router
     from app.routers.jira import router as jira_router
     from app.routers.kpi import router as kpi_router
+    from app.routers.microsoft import router as microsoft_router
     from app.routers.performance import router as performance_router
+    from app.routers.sync import router as sync_router
     from app.routers.teams_webhook import router as teams_webhook_router
     from app.routers.timesheets import router as timesheets_router
     from app.routers.users import router as users_router
@@ -205,7 +244,9 @@ def create_app() -> FastAPI:
     app.include_router(chat_router)
     app.include_router(jira_router)
     app.include_router(kpi_router)
+    app.include_router(microsoft_router)
     app.include_router(performance_router)
+    app.include_router(sync_router)
     app.include_router(teams_webhook_router)
     app.include_router(timesheets_router)
     app.include_router(users_router)

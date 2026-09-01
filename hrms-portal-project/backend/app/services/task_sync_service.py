@@ -174,6 +174,12 @@ class TaskSyncService:
                 if estimated_hours and estimated_hours >= 8.0:
                     continue
 
+                # Online/Teams meetings are handled by _fetch_teams (from the same
+                # real Graph calendar) so they are categorized as Teams meetings.
+                # Skip them here to avoid duplicate todo_tasks.
+                if e.get("is_online_meeting"):
+                    continue
+
                 # Keep all meetings as "active" — don't auto-complete based on time
                 # The user should explicitly confirm attendance via chat
                 status = "active"
@@ -212,32 +218,61 @@ class TaskSyncService:
             return []
 
     async def _fetch_teams(self, user_id: UUID) -> list[dict]:
-        """Fetch Teams meetings and return normalized task dicts."""
-        try:
-            from app.agent.nodes.teams_agent import _fetch_teams_meetings
+        """Derive Teams meetings from the user's real Microsoft 365 calendar.
 
-            today_str = date.today().isoformat()
-            raw_meetings = await _fetch_teams_meetings(str(user_id), today_str)
+        Per the migration to real Microsoft Graph, Teams meetings are detected
+        from calendar events flagged as online meetings (isOnlineMeeting /
+        onlineMeeting) rather than from a separate Teams API or mock service.
+        This keeps the existing get_teams_meetings tool working while sourcing
+        data from real Graph.
+        """
+        try:
+            from app.services.calendar_service import CalendarService
+            from app.config import get_settings
+
+            settings = get_settings()
+            calendar_service = CalendarService(settings=settings)
+            today = date.today()
+            events = await calendar_service.get_events(
+                user_id=user_id, start=today, end=today
+            )
+            if not events:
+                start_date = today - timedelta(days=7)
+                events = await calendar_service.get_events(
+                    user_id=user_id, start=start_date, end=today
+                )
 
             tasks = []
-            for meeting in raw_meetings:
-                meeting_name = (
-                    meeting.get("meeting_name")
-                    or meeting.get("subject")
-                    or meeting.get("name")
-                    or "Teams Meeting"
-                )
-                duration_minutes = meeting.get("duration_minutes", 0)
-                start_time_str = meeting.get("start_time", "")
-                estimated_hours = round(duration_minutes / 60.0, 2) if duration_minutes else None
+            for event in events:
+                e = event.to_dict() if hasattr(event, "to_dict") else event
+                if not e.get("is_online_meeting"):
+                    continue
 
+                meeting_name = e.get("name", "") or "Teams Meeting"
+                start_str = e.get("start_time", "")
+                end_str = e.get("end_time", "")
+
+                estimated_hours = None
                 start_time = None
+                end_time = None
                 try:
-                    start_time = datetime.fromisoformat(start_time_str) if start_time_str else None
+                    start_time = datetime.fromisoformat(start_str) if start_str else None
+                    end_time = datetime.fromisoformat(end_str) if end_str else None
+                    if start_time and end_time:
+                        estimated_hours = round(
+                            (end_time - start_time).total_seconds() / 3600.0, 2
+                        )
                 except (ValueError, TypeError):
                     pass
 
-                meeting_id = meeting.get("id", "") or f"teams-{meeting_name}-{start_time_str}"
+                # Skip all-day events (> 8 hours)
+                if estimated_hours and estimated_hours >= 8.0:
+                    continue
+
+                provider = e.get("online_meeting_provider", "") or "teams"
+                # Short, stable external_id for dedup.
+                slug = meeting_name.lower().replace(" ", "-").replace(":", "")[:30]
+                meeting_id = f"teams-{slug}-{start_str[:10]}"
 
                 tasks.append({
                     "source": "teams_call",
@@ -248,16 +283,18 @@ class TaskSyncService:
                     "jira_ref": None,
                     "estimated_hours": estimated_hours,
                     "start_time": start_time,
+                    "end_time": end_time,
                     "category": "meeting",
-                    "status": "completed" if start_time and start_time < datetime.now() else "active",
+                    # Keep meetings active — user confirms attendance explicitly.
+                    "status": "active",
                     "task_type": "do_today",
                     "confidence": "high",
-                    "raw_data": meeting,
+                    "raw_data": {"provider": provider, **e},
                 })
 
             return tasks
         except Exception as e:
-            logger.error("Teams fetch failed for user=%s: %s", user_id, e)
+            logger.error("Teams (from calendar) fetch failed for user=%s: %s", user_id, e)
             return []
 
     async def _upsert_task(self, user_id: UUID, task_data: dict) -> bool:

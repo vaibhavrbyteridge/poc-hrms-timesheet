@@ -333,6 +333,7 @@ export interface CombinedProgress {
 /** AI feedback */
 export interface AIFeedback {
   summary: string;
+  ai_priority?: string | null;
   strengths: string[];
   areas_for_attention: string[];
   upcoming_risks: string[];

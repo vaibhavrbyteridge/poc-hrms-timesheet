@@ -37,7 +37,8 @@ class TimesheetOrchestrator:
     """
     
     def __init__(self):
-        self._agent = None
+        # A fresh Agent is built per request (see _build_agent) for per-user
+        # state isolation; only the stateless model client is cached.
         self._model = None
         
     def _get_model(self):
@@ -66,18 +67,24 @@ class TimesheetOrchestrator:
             )
         return self._model
     
-    def _get_agent(self):
-        """Lazy initialization of the Strands Agent."""
-        if self._agent is None:
-            from strands import Agent
-            from app.agent.strands.tools import ALL_TOOLS
-            
-            self._agent = Agent(
-                model=self._get_model(),
-                tools=ALL_TOOLS,
-                system_prompt=SYSTEM_PROMPT,
-            )
-        return self._agent
+    def _build_agent(self):
+        """Create a FRESH Strands Agent for a single request.
+
+        A new agent per request keeps conversation state isolated per
+        authenticated user and prevents cross-user context bleed. The model
+        object is a stateless client and is safely reused across agents.
+        Conversational continuity comes solely from the DB history we inject
+        into the prompt — the agent itself starts with no internal history,
+        so history is never double-fed.
+        """
+        from strands import Agent
+        from app.agent.strands.tools import ALL_TOOLS
+
+        return Agent(
+            model=self._get_model(),
+            tools=ALL_TOOLS,
+            system_prompt=SYSTEM_PROMPT,
+        )
     
     async def process_message(
         self,
@@ -148,16 +155,21 @@ class TimesheetOrchestrator:
         import asyncio
         import concurrent.futures
         
-        agent = self._get_agent()
+        # Fresh agent per request — isolated state, no cross-user/history bleed.
+        agent = self._build_agent()
         
-        # Build the prompt with conversation history if available
-        # Include more history for confirmation flow to work properly
+        # Build the prompt with conversation history if available.
+        # The fresh agent has no internal history, so this DB-sourced history is
+        # the single (non-duplicated) source of conversational continuity.
         prompt = message
         if conversation_history:
-            # Include up to 10 recent messages for better context
-            history_text = self._format_history(conversation_history[-10:])
+            # Include a few recent turns for follow-up context ("that", "which one").
+            history_text = self._format_history(conversation_history[-6:])
             if history_text:
-                prompt = f"Recent conversation:\n{history_text}\n\nCurrent user message: {message}"
+                prompt = (
+                    f"Recent conversation (for context only):\n{history_text}\n\n"
+                    f"Now respond to the user's latest message: {message}"
+                )
         
         try:
             # Run the synchronous agent in a thread pool so we don't block

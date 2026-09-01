@@ -20,7 +20,7 @@ import logging
 from typing import Annotated, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.engine import get_db_session
@@ -229,6 +229,54 @@ async def get_my_quarter_progress(
         return await service.get_user_quarter_progress(user_id, quarter_id)
     except KPINotFoundError:
         raise HTTPException(status_code=404, detail="Quarter not found.")
+
+
+# ============================================================================
+# KPI Document Upload (POC — parse a KPI/KRA document into the KPI tables)
+# ============================================================================
+
+@router.post("/upload-document")
+async def upload_kpi_document(
+    request: Request,
+    service: Annotated[KPIService, Depends(get_kpi_service)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    file: UploadFile = File(...),
+) -> dict:
+    """Parse an uploaded KPI/KRA document and sync it into the KPI tables.
+
+    POC: any authenticated user may upload. The user_id is taken only from the
+    JWT (request state), never from the client or document.
+    """
+    user_id = _get_user_id(request)
+    content = await file.read()
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File too large (max 10MB).")
+
+    from app.services.kpi_document_service import KpiDocumentService
+
+    try:
+        return await KpiDocumentService(db).parse_and_sync(
+            user_id, file.filename or "document", content
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/upload-status")
+async def kpi_upload_status(
+    request: Request,
+    service: Annotated[KPIService, Depends(get_kpi_service)],
+) -> dict:
+    """Report whether the user has synced KPI data (backs the KPI card status)."""
+    user_id = _get_user_id(request)
+    progress = await service.get_current_quarter_progress(user_id)
+    if not progress:
+        return {"status": "no_data", "quarter_name": None, "kpis": 0}
+    return {
+        "status": "data_synced",
+        "quarter_name": progress.name,
+        "kpis": progress.total_kpis,
+    }
 
 
 @router.put("/{kpi_id}/complete", response_model=KPICompletionResponse)

@@ -1,6 +1,11 @@
-export { OverallScoreCard } from "./OverallScoreCard";
-export { WorkUtilizationCard } from "./WorkUtilizationCard";
-export { CombinedProgressCard } from "./CombinedProgressCard";
-export { AIFeedbackCard } from "./AIFeedbackCard";
-export { NextActionsCard } from "./NextActionsCard";
-export { TimeUtilizationPieChart } from "./TimeUtilizationPieChart";
+export { PerformanceHeader } from "./PerformanceHeader";
+export { HeroScoreCard } from "./HeroScoreCard";
+export { ScoreBreakdownCard } from "./ScoreBreakdownCard";
+export { WorkSummaryRow } from "./WorkSummaryRow";
+export { DailyHoursCard } from "./DailyHoursCard";
+export { WorkProgressCard } from "./WorkProgressCard";
+export { TimeBySourceCard } from "./TimeBySourceCard";
+export { MeetingLoadCard } from "./MeetingLoadCard";
+export { NextActionsPanel } from "./NextActionsPanel";
+export { AIFeedbackPanel } from "./AIFeedbackPanel";
+export { ChatDock } from "./ChatDock";

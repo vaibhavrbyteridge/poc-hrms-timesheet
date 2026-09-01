@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: "class",
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -18,6 +19,26 @@ const config: Config = {
     },
     extend: {
       colors: {
+        // Design-token driven palette (ADP-inspired HRMS theme)
+        ds: {
+          navy900: "var(--navy-900)",
+          navy800: "var(--navy-800)",
+          navy700: "var(--navy-700)",
+          accent: "var(--accent-500)",
+          accent600: "var(--accent-600)",
+          accent50: "var(--accent-50)",
+          surface: "var(--surface)",
+          page: "var(--page-bg)",
+          border: "var(--border)",
+          text: "var(--text-primary)",
+          textmuted: "var(--text-secondary)",
+          onnavy: "var(--text-on-navy)",
+          onnavymuted: "var(--text-on-navy-muted)",
+          success: "var(--success)",
+          warning: "var(--warning)",
+          danger: "var(--danger)",
+          info: "var(--info)",
+        },
         primary: {
           50: "#eff6ff",
           100: "#dbeafe",

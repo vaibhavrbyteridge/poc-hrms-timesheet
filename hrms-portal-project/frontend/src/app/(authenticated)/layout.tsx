@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Navigation } from "@/components/ui/Navigation";
+import { Masthead } from "@/components/shell/Masthead";
+import { PrimaryNav } from "@/components/shell/PrimaryNav";
 import { useAuth } from "@/lib/auth";
 
 export default function AuthenticatedLayout({
@@ -13,7 +14,6 @@ export default function AuthenticatedLayout({
   const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
 
-  // Redirect unauthenticated users to login within 1 second (Req 17.5)
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       const timer = setTimeout(() => {
@@ -23,22 +23,20 @@ export default function AuthenticatedLayout({
     }
   }, [isAuthenticated, isLoading, router]);
 
-  // Show loading state while checking authentication
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-pulse text-gray-600" role="status" aria-live="polite">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--page-bg)" }}>
+        <div className="animate-pulse text-[var(--text-secondary)]" role="status" aria-live="polite">
           Loading...
         </div>
       </div>
     );
   }
 
-  // Don't render protected content if not authenticated
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-pulse text-gray-600" role="status" aria-live="polite">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--page-bg)" }}>
+        <div className="animate-pulse text-[var(--text-secondary)]" role="status" aria-live="polite">
           Redirecting...
         </div>
       </div>
@@ -46,22 +44,21 @@ export default function AuthenticatedLayout({
   }
 
   return (
-    <div className="min-h-screen flex flex-col responsive-container">
-      {/* Skip navigation link for keyboard users (WCAG 2.1 AA - 2.4.1) */}
+    <div className="min-h-screen" style={{ background: "var(--page-bg)" }}>
       <a href="#main-content" className="skip-nav">
         Skip to main content
       </a>
 
-      {/* Persistent navigation visible on all authenticated pages (Req 17.1) */}
-      <Navigation />
+      {/* Navy masthead + white horizontal nav (sticky) */}
+      <div className="sticky top-0 z-40">
+        <Masthead />
+        <PrimaryNav />
+      </div>
 
-      {/* Main content area with responsive padding
-          - Single-column below 768px (stacks naturally via child grids)
-          - Multi-column at/above 768px (via md: prefixed grids in pages)
-          - Usable from 320px to 2560px viewport widths */}
+      {/* Centered 1280px content frame with 24px gutters */}
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[2560px] mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6"
+        className="mx-auto max-w-[1280px] px-4 sm:px-6 py-6"
         role="main"
         aria-label="Page content"
         tabIndex={-1}

@@ -11,7 +11,7 @@ Accumulates over time until tasks are explicitly completed or cancelled.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.types import JSON
 
 from app.database.base import Base, GUID
@@ -63,6 +63,7 @@ class ToDoTask(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "source", "external_id", name="uq_todo_user_source_ext"),
+        Index("ix_todo_user_status", "user_id", "status"),
     )
 
     def to_dict(self) -> dict:

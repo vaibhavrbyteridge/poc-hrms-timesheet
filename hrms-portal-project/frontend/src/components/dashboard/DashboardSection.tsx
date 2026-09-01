@@ -62,13 +62,13 @@ export function DashboardSection<T>({
   return (
     <Card>
       <CardHeader>
-        <h2 className="text-lg font-semibold text-gray-800">{title}</h2>
+        <h2 className="text-lg font-semibold text-gray-100">{title}</h2>
       </CardHeader>
       <CardContent>
         {state.isLoading && (
           <div className="flex items-center space-x-2" aria-live="polite">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" />
-            <span className="text-sm text-gray-500">Loading...</span>
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-400 border-t-transparent" />
+            <span className="text-sm text-gray-400">Loading...</span>
           </div>
         )}
         {state.error && (

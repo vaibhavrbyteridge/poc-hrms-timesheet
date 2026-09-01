@@ -93,6 +93,21 @@ class InputSanitisationMiddleware(BaseHTTPMiddleware):
 
         # Check request body for POST/PUT/PATCH/DELETE
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            # Skip body scanning for file uploads / binary payloads. Multipart
+            # and non-text bodies (e.g. an uploaded PDF) contain binary bytes
+            # that trigger false positives against the XSS/SQL text patterns,
+            # and reading the stream here would also consume the upload before
+            # the endpoint can read the file. Such endpoints validate their own
+            # content (e.g. PDF text is extracted, never executed).
+            content_type = (request.headers.get("content-type") or "").lower()
+            if content_type.startswith("multipart/form-data") or (
+                content_type
+                and not content_type.startswith("application/json")
+                and not content_type.startswith("application/x-www-form-urlencoded")
+                and not content_type.startswith("text/")
+            ):
+                return await call_next(request)
+
             try:
                 body = await request.body()
                 if body:
