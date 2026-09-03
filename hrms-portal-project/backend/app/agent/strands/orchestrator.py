@@ -171,43 +171,76 @@ class TimesheetOrchestrator:
                     f"Now respond to the user's latest message: {message}"
                 )
         
-        try:
-            # Run the synchronous agent in a thread pool so we don't block
-            # the event loop. This allows asyncio.wait_for timeouts to fire
-            # and keeps the tools' run_async working properly (tools will
-            # detect no running loop in their thread and use asyncio.run directly).
-            loop = asyncio.get_running_loop()
-            
-            # Capture user context to propagate to the agent thread
-            from app.agent.strands.context import _user_context, set_user_context
-            current_ctx = _user_context.get()
-            
-            def run_agent_with_context():
-                """Run agent in thread with propagated user context."""
-                if current_ctx is not None:
-                    set_user_context(current_ctx)
-                return agent(prompt)
-            
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                result = await loop.run_in_executor(pool, run_agent_with_context)
-            
-            # Extract the response text from Strands agent result
-            # The result structure can vary - handle different formats
-            response_text = self._extract_text_from_result(result)
-            
-            logger.info("Agent response generated (%d chars)", len(response_text))
-            
+        # Capture user context to propagate to the agent thread
+        from app.agent.strands.context import _user_context, set_user_context
+        current_ctx = _user_context.get()
+
+        def run_agent_with_context():
+            """Run agent in thread with propagated user context."""
+            if current_ctx is not None:
+                set_user_context(current_ctx)
+            return agent(prompt)
+
+        # Run the synchronous agent in a thread pool so we don't block the event
+        # loop. Groq occasionally rejects a tool call with a transient
+        # "tool_use_failed" error (the model emitted malformed tool arguments);
+        # LiteLLM surfaces this as a ValueError like
+        # "invalid literal for int() with base 10: 'tool_use_failed'".
+        # These almost always succeed on a second attempt, so we retry once
+        # with a fresh agent before giving up — and never leak the raw internal
+        # error string to the user.
+        loop = asyncio.get_running_loop()
+        max_attempts = 2
+        last_error: Optional[Exception] = None
+
+        for attempt in range(1, max_attempts + 1):
+            try:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    result = await loop.run_in_executor(pool, run_agent_with_context)
+
+                response_text = self._extract_text_from_result(result)
+                logger.info("Agent response generated (%d chars)", len(response_text))
+                return OrchestratorResponse(reply=response_text, suggestions=[])
+
+            except Exception as e:  # noqa: BLE001 - we classify below
+                last_error = e
+                if self._is_transient_tool_error(e) and attempt < max_attempts:
+                    logger.warning(
+                        "Transient tool-call failure (attempt %d/%d): %s — retrying with a fresh agent.",
+                        attempt, max_attempts, e,
+                    )
+                    # Rebuild the agent so the retry starts from a clean state.
+                    agent = self._build_agent()
+                    continue
+                break
+
+        logger.error("Agent invocation failed: %s", last_error, exc_info=True)
+        if self._is_transient_tool_error(last_error):
             return OrchestratorResponse(
-                reply=response_text,
+                reply=(
+                    "Sorry, I had trouble reading that just now. Could you ask me "
+                    "again? For example: \"what's on my timesheet today?\""
+                ),
                 suggestions=[],
             )
-            
-        except Exception as e:
-            logger.error("Agent invocation failed: %s", e, exc_info=True)
-            return OrchestratorResponse(
-                reply=f"I encountered an error: {str(e)}. Please try again.",
-                suggestions=[],
-            )
+        return OrchestratorResponse(
+            reply="I'm having trouble processing your request right now. Please try again.",
+            suggestions=[],
+        )
+
+    @staticmethod
+    def _is_transient_tool_error(error: Optional[Exception]) -> bool:
+        """Detect Groq/LiteLLM transient tool-call failures.
+
+        When Groq can't validate a tool call it returns a `tool_use_failed`
+        error; LiteLLM's error handling can turn that into a ValueError such as
+        "invalid literal for int() with base 10: 'tool_use_failed'". Retrying
+        with a fresh agent usually clears it.
+        """
+        if error is None:
+            return False
+        text = str(error).lower()
+        return "tool_use_failed" in text or "invalid literal for int()" in text
     
     def _extract_text_from_result(self, result) -> str:
         """Extract plain text from Strands agent result.
