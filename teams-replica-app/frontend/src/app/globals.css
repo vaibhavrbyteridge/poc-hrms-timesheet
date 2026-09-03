@@ -40,3 +40,23 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #a0a0a0;
 }
+
+/* Chat message entrance animation — subtle fade + slide-in on new bubbles. */
+@keyframes msgEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.msg-enter {
+  animation: msgEnter 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg-enter {
+    animation: none;
+  }
+}
