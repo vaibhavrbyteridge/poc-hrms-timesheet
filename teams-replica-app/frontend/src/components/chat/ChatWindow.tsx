@@ -3,6 +3,7 @@
 import { useRef, useEffect } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import AdaptiveCard from '@/components/AdaptiveCard'
+import MarkdownMessage from '@/components/chat/MarkdownMessage'
 
 interface Message {
   id: string
@@ -91,15 +92,20 @@ export default function ChatWindow({ messages, currentUserId, conversationId }: 
                 ) : isFollowUp ? (
                   <div className="flex items-start gap-2">
                     <span className="text-blue-500 text-sm mt-0.5">💬</span>
-                    <p className="text-sm italic whitespace-pre-wrap">{message.content}</p>
+                    <MarkdownMessage content={message.content} className="italic" />
                   </div>
                 ) : isError ? (
                   <div className="flex items-start gap-2">
                     <span className="text-red-500 text-sm mt-0.5">⚠️</span>
                     <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                   </div>
-                ) : (
+                ) : isOwn ? (
+                  // The user's own messages are plain text — never interpret
+                  // them as Markdown.
                   <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                ) : (
+                  // Bot / other responses arrive as Markdown from the AI.
+                  <MarkdownMessage content={message.content} />
                 )}
               </div>
 
